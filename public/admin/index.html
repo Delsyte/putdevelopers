@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Admin Prisma Slide</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.5 system-ui,sans-serif;background:#f3f2fa;color:#1d1940}
+header{background:#32257f;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px 12px;background:#fff;position:sticky;top:0;box-shadow:0 2px 8px #0001;z-index:2}
+nav button{white-space:nowrap;background:#eceafa;color:#32257f}
+nav button.on{background:#32257f;color:#fff}
+main{max-width:720px;margin:0 auto;padding:14px}
+section{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 1px 4px #0001}
+h2{font-size:16px;margin-bottom:8px}
+label{display:block;font-weight:600;font-size:12px;margin-top:10px;color:#4b4780}
+input,textarea,select{width:100%;font:inherit;padding:10px;border:1px solid #cfcbe8;border-radius:10px;margin-top:3px;background:#fff}
+input[type=checkbox]{width:auto;margin-right:8px}
+button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:10px 14px;background:#6a4bd8;color:#fff;cursor:pointer;margin-top:10px}
+nav button{margin:0}
+button.red{background:#c92f50}button.green{background:#1f9d5c}button.gray{background:#8a87a8}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:0 10px}
+.item{border-top:1px solid #eee;padding:10px 0;overflow-wrap:anywhere}
+.item button{margin:6px 6px 0 0;padding:6px 10px;font-size:12px}
+.muted{color:#77739a;font-size:12px}
+.tier{display:grid;grid-template-columns:1fr 1fr 1.6fr 1.2fr;gap:6px}
+#msg{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#1d1940;color:#fff;padding:10px 16px;border-radius:10px;display:none;max-width:92%;z-index:9}
+</style>
+</head>
+<body>
+<header><b>Admin Prisma Slide</b><span id="who" class="muted" style="color:#cfc8ff"></span></header>
+<nav id="nav"></nav>
+<main id="main"></main>
+<div id="msg"></div>
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on')) e[k] = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k === 'value' || k === 'checked') continue;
+    else e.setAttribute(k, v);
+  }
+  e.append(...kids.filter(Boolean));
+  if ('value' in props) e.value = props.value;
+  if ('checked' in props) e.checked = props.checked;
+  return e;
+};
+const say = m => { const b = $('#msg'); b.textContent = m; b.style.display = 'block'; clearTimeout(say.t); say.t = setTimeout(() => (b.style.display = 'none'), 3500); };
+let cfg = null, token = '', refresh = '', expires = 0;
+
+// ---------- Firebase REST ----------
+const enc = v => v === null ? { nullValue: null } : typeof v === 'boolean' ? { booleanValue: v }
+  : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
+  : typeof v === 'string' ? { stringValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : { mapValue: { fields: fields(v) } };
+const fields = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, enc(v)]));
+const dec = v => 'integerValue' in v ? Number(v.integerValue) : 'arrayValue' in v ? (v.arrayValue.values || []).map(dec)
+  : 'mapValue' in v ? plain(v.mapValue.fields) : 'nullValue' in v ? null : Object.values(v)[0];
+const plain = (f = {}) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, dec(v)]));
+const toDoc = d => ({ ...plain(d.fields), id: d.name.split('/').pop() });
+async function http(url, method, body, auth) {
+  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: 'Bearer ' + auth } : {}) }, body: body && JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error?.message || 'HTTP ' + res.status), { status: res.status });
+  return data;
+}
+const root = () => `${cfg.dbBase || 'https://firestore.googleapis.com/v1'}/projects/${cfg.projectId}/databases/(default)/documents`;
+async function idToken() {
+  if (Date.now() < expires) return token;
+  const d = await http(`${cfg.tokenBase || 'https://securetoken.googleapis.com/v1'}/token?key=${cfg.apiKey}`, 'POST', { grant_type: 'refresh_token', refresh_token: refresh });
+  token = d.id_token; refresh = d.refresh_token; expires = Date.now() + (d.expires_in - 120) * 1000;
+  return token;
+}
+const get = async p => { try { return toDoc(await http(`${root()}/${p}`, 'GET', null, await idToken())); } catch (e) { if (e.status === 404) return null; throw e; } };
+const put = async (p, data) => http(`${root()}/${p}?${Object.keys(data).map(k => 'updateMask.fieldPaths=' + k).join('&')}`, 'PATCH', { fields: fields(data) }, await idToken());
+const del = async p => http(`${root()}/${p}`, 'DELETE', null, await idToken());
+const list = async p => ((await http(`${root()}/${p}?pageSize=300`, 'GET', null, await idToken())).documents || []).map(toDoc);
+const topDocs = async (parent, col, field, limit) => (await http(`${root()}${parent ? '/' + parent : ''}:runQuery`, 'POST',
+  { structuredQuery: { from: [{ collectionId: col }], orderBy: [{ field: { fieldPath: field }, direction: 'DESCENDING' }], limit } }, await idToken()))
+  .filter(r => r.document).map(r => toDoc(r.document));
+
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { say('Gagal: ' + e.message); } };
+
+// ---------- form helpers ----------
+const field = (label, input) => el('label', { text: label }, input);
+const numInput = v => el('input', { type: 'number', value: v ?? '' });
+const textInput = v => el('input', { type: 'text', value: v ?? '' });
+const check = (label, v) => { const c = el('input', { type: 'checkbox', checked: !!v }); return [el('label', {}, c, document.createTextNode(label)), c]; };
+const local = ms => { const d = new Date(ms - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+const panel = (title, ...kids) => el('section', {}, el('h2', { text: title }), ...kids);
+const button = (text, onclick, cls = '') => el('button', { text, class: cls, onclick: guard(onclick) });
+
+// ---------- pages ----------
+const pages = {};
+pages.Game = async () => {
+  const c = (await get('config/live')) || {};
+  const p = c.prices || {};
+  const inputs = {};
+  const grid = defs => el('div', { class: 'grid' }, ...defs.map(([k, label, def, src]) => field(label, (inputs[k] = numInput((src || c)[k] ?? def)))));
+  const [mLabel, maint] = check('Mode perbaikan (pemain tidak bisa main)', c.maintenance);
+  const min = numInput(c.minVersion ?? 0), ann = textInput(c.announcement), img = textInput(c.adImage), link = textInput(c.adLink);
+  return [
+    panel('Harga (koin)', grid([['freeze', 'Bekukan', 90, p], ['hammer', 'Palu', 100, p], ['vacuum', 'Penyedot', 150, p], ['magnet', 'Magnet', 120, p], ['hint', 'Petunjuk', 50, p], ['revive', 'Lanjut', 200, p], ['skip', 'Lewati', 300, p]])),
+    panel('Hadiah', grid([['milestone', 'Bonus tiap 10 level', 100], ['rewardedMin', 'Koin iklan minimal', 50], ['rewardedMax', 'Koin iklan maksimal', 100], ['rewardedPerDay', 'Iklan reward per hari', 8]])),
+    panel('Tampil di game', field('Pengumuman di beranda (kosongkan untuk menghapus)', ann), field('Iklan sendiri: alamat gambar (https://)', img), field('Iklan sendiri: link tujuan (https://)', link)),
+    panel('Kontrol', mLabel, field('Versi minimal (versi game sekarang 3; isi 4 untuk memaksa update)', min),
+      button('Simpan semua', async () => {
+        const n = k => Number(inputs[k].value);
+        await put('config/live', {
+          prices: Object.fromEntries(['freeze', 'hammer', 'vacuum', 'magnet', 'hint', 'revive', 'skip'].map(k => [k, n(k)])),
+          milestone: n('milestone'), rewardedMin: n('rewardedMin'), rewardedMax: n('rewardedMax'), rewardedPerDay: n('rewardedPerDay'),
+          maintenance: maint.checked, minVersion: Number(min.value), announcement: ann.value.trim(), adImage: img.value.trim(), adLink: link.value.trim(),
+        });
+        say('Tersimpan. Berlaku saat pemain membuka game lagi.');
+      }, 'green')),
+  ];
+};
+
+pages.Iklan = async () => {
+  const a = ((await get('config/live')) || {}).ads || {};
+  const [tl, test] = check('Mode uji (iklan contoh Google). Matikan hanya untuk rilis.', a.testMode ?? true);
+  const rows = [['banner', 'Banner', ''], ['interstitial', 'Interstisial', 'ca-app-pub-9524115008268056/7379097722'], ['rewarded', 'Reward', '']].map(([k, label, def]) => {
+    const [l, on] = check(label + ' aktif', a[k] ?? true);
+    const id = textInput(a[k + 'Id'] ?? def);
+    return { k, on, id, nodes: [l, field('ID unit ' + label + ' (pakai tanda /)', id)] };
+  });
+  const every = numInput(a.every ?? 3);
+  return [panel('AdMob', tl, ...rows.flatMap(r => r.nodes), field('Interstisial tiap berapa level', every), button('Simpan', async () => {
+    const ads = { testMode: test.checked, every: Number(every.value) };
+    for (const r of rows) { ads[r.k] = r.on.checked; ads[r.k + 'Id'] = r.id.value.trim(); }
+    await put('config/live', { ads });
+    say('Tersimpan');
+  }, 'green'), el('p', { class: 'muted', text: 'App ID (pakai tanda ~) sudah ditanam di aplikasi dan tidak bisa diubah dari sini.' }))];
+};
+
+const DEFAULT_TIERS = [[1, 1, 20000, 30], [2, 2, 17000, 30], [3, 3, 15000, 30], [4, 10, 10000, 0], [11, 50, 5000, 0], [51, 100, 1000, 0]];
+
+async function payout(e) {
+  const scores = await topDocs(`events/${e.id}`, 'scores', 'score', 100);
+  const banned = new Set((await list('bans')).map(b => b.id));
+  const clean = scores.filter(s => !banned.has(s.id));
+  let sent = 0;
+  for (const [i, s] of clean.entries()) {
+    const tier = e.tiers.find(t => i + 1 >= t.from && i + 1 <= t.to);
+    if (!tier) continue;
+    await put(`players/${s.id}/mail/event-${e.id}`, { title: `${e.title}: peringkat #${i + 1}`, coins: tier.coins, adFreeDays: tier.adFreeDays, booster: 0 });
+    sent++;
+  }
+  await put(`events/${e.id}`, { paid: true });
+  return sent;
+}
+
+pages.Event = async () => {
+  const events = (await list('events')).sort((a, b) => b.start - a.start);
+  const title = textInput('Turnamen Balok'), start = el('input', { type: 'datetime-local', value: local(Date.now()) });
+  const hours = el('select', {}, el('option', { value: '24', text: '24 jam' }), el('option', { value: '48', text: '48 jam' }));
+  hours.value = '48';
+  const [rl, repeat] = check('Ulangi otomatis setelah selesai', false);
+  const [al, auto] = check('Bagikan hadiah otomatis (tanpa diperiksa dulu)', false);
+  const tiers = DEFAULT_TIERS.map(t => t.map(numInput));
+  const form = panel('Buat event', field('Judul', title), el('div', { class: 'grid' }, field('Mulai', start), field('Durasi', hours)),
+    el('label', { text: 'Hadiah: dari peringkat · sampai · koin · hari bebas iklan' }), ...tiers.map(r => el('div', { class: 'tier' }, ...r)), rl, al,
+    button('Buat event', async () => {
+      const from = new Date(start.value).getTime(), h = Number(hours.value);
+      if (!title.value.trim() || !from) return say('Isi judul dan waktu mulai');
+      await put(`events/${newId()}`, {
+        title: title.value.trim(), start: from, end: from + h * 3600000, paid: false, autoPay: auto.checked, repeatHours: repeat.checked ? h : 0,
+        tiers: tiers.map(r => r.map(i => Number(i.value))).filter(r => r[0] > 0).map(([f, to, coins, adFreeDays]) => ({ from: f, to, coins, adFreeDays })),
+      });
+      say('Event dibuat'); show('Event');
+    }, 'green'));
+  const rows = events.map(e => {
+    const now = Date.now(), state = now < e.start ? 'Akan datang' : now < e.end ? 'Berjalan' : e.paid ? 'Selesai, hadiah terkirim' : 'Selesai, hadiah BELUM dikirim';
+    const board = el('div');
+    return el('div', { class: 'item' }, el('b', { text: e.title }), el('div', { class: 'muted', text: `${state} · ${new Date(e.start).toLocaleString('id')} s/d ${new Date(e.end).toLocaleString('id')}` }),
+      button('Lihat peringkat', async () => {
+        const s = await topDocs(`events/${e.id}`, 'scores', 'score', 100);
+        board.replaceChildren(...(s.length ? s.map((x, i) => el('div', { class: 'item' }, el('span', { text: `#${i + 1} ${x.name} · ${x.score}` }),
+          el('div', { class: 'muted', text: x.id }),
+          button('Hapus skor', async () => { await del(`events/${e.id}/scores/${x.id}`); say('Skor dihapus'); board.replaceChildren(); }, 'gray'),
+          button('Blokir pemain', async () => { if (!confirm('Blokir pemain ini dari event?')) return; await put(`bans/${x.id}`, { at: Date.now() }); await del(`events/${e.id}/scores/${x.id}`); say('Diblokir'); board.replaceChildren(); }, 'red'),
+        )) : [el('div', { class: 'muted', text: 'Belum ada skor' })]));
+      }),
+      e.end <= now && !e.paid ? button('Bagikan hadiah', async () => { if (!confirm('Sudah cek peringkatnya? Hadiah akan dikirim.')) return; say(`Hadiah terkirim ke ${await payout(e)} pemain`); show('Event'); }, 'green') : null,
+      button('Hapus event', async () => { if (!confirm('Hapus event ini?')) return; await del(`events/${e.id}`); show('Event'); }, 'red'), board);
+  });
+  return [form, panel('Daftar event', ...(rows.length ? rows : [el('p', { class: 'muted', text: 'Belum ada event' })]))];
+};
+
+pages.Notifikasi = async () => {
+  const items = (await list('notifications')).sort((a, b) => b.at - a.at).slice(0, 20);
+  const title = textInput(''), body = el('textarea', { rows: '3' }), at = el('input', { type: 'datetime-local', value: local(Date.now()) });
+  return [panel('Kirim notifikasi ke semua pemain', field('Judul', title), field('Isi', body), field('Waktu kirim', at), button('Antrekan', async () => {
+    if (!title.value.trim() || !body.value.trim()) return say('Judul dan isi wajib diisi');
+    await put(`notifications/${newId()}`, { title: title.value.trim(), body: body.value.trim(), at: new Date(at.value).getTime() || Date.now(), status: 'queued' });
+    say('Masuk antrean'); show('Notifikasi');
+  }, 'green'), el('p', { class: 'muted', text: 'Dikirim oleh GitHub Actions "Cloud jobs" (tiap 30 menit, bisa telat). Untuk langsung kirim: GitHub, Actions, Cloud jobs, Run workflow.' })),
+  panel('Riwayat', ...items.map(n => el('div', { class: 'item' }, el('b', { text: n.title }), el('div', { text: n.body }),
+    el('div', { class: 'muted', text: `${new Date(n.at).toLocaleString('id')} · ${n.status}` }),
+    button('Hapus', async () => { await del(`notifications/${n.id}`); show('Notifikasi'); }, 'gray'))))];
+};
+
+const prizeForm = () => {
+  const coins = numInput(100), days = numInput(0), booster = numInput(0);
+  return { nodes: el('div', { class: 'grid' }, field('Koin', coins), field('Hari bebas iklan', days), field('Booster (tiap jenis)', booster)),
+    value: () => ({ coins: Number(coins.value), adFreeDays: Number(days.value), booster: Number(booster.value) }) };
+};
+
+pages.Hadiah = async () => {
+  const [gifts, codes] = [await list('gifts'), await list('codes')];
+  const gt = textInput('Hadiah untuk semua'), gp = prizeForm(), gd = numInput(7);
+  const uid = textInput(''), mt = textInput('Hadiah dari admin'), mp = prizeForm();
+  const code = textInput(''), cp = prizeForm(), cd = numInput(30);
+  const until = d => Date.now() + Number(d) * 86400000;
+  const row = (x, col, label) => el('div', { class: 'item' }, el('b', { text: label }), el('div', { class: 'muted', text: `${x.coins} koin · ${x.adFreeDays} hari · booster ${x.booster} · sampai ${new Date(x.expires).toLocaleDateString('id')}` }),
+    button('Hapus', async () => { await del(`${col}/${x.id}`); show('Hadiah'); }, 'gray'));
+  return [
+    panel('Hadiah ke semua pemain', field('Judul', gt), gp.nodes, field('Berlaku (hari)', gd), button('Kirim ke semua', async () => {
+      await put(`gifts/${newId()}`, { title: gt.value, ...gp.value(), expires: until(gd.value) }); say('Terkirim'); show('Hadiah');
+    }, 'green'), ...gifts.map(g => row(g, 'gifts', g.title))),
+    panel('Hadiah ke satu pemain', field('ID pemain (lihat tab Pemain)', uid), field('Judul', mt), mp.nodes, button('Kirim', async () => {
+      if (!uid.value.trim()) return say('Isi ID pemain');
+      await put(`players/${uid.value.trim()}/mail/${newId()}`, { title: mt.value, ...mp.value() }); say('Terkirim');
+    }, 'green')),
+    panel('Kode redeem', field('Kode (huruf dan angka, 4-20)', code), cp.nodes, field('Berlaku (hari)', cd), button('Buat kode', async () => {
+      const c = code.value.trim().toUpperCase();
+      if (!/^[A-Z0-9]{4,20}$/.test(c)) return say('Kode harus 4-20 huruf/angka');
+      await put(`codes/${c}`, { ...cp.value(), expires: until(cd.value) }); say('Kode dibuat'); show('Hadiah');
+    }, 'green'), ...codes.map(c => row(c, 'codes', c.id))),
+  ];
+};
+
+pages.Pemain = async () => {
+  const players = await topDocs('', 'players', 'updated', 50);
+  const banned = new Set((await list('bans')).map(b => b.id));
+  return [panel('50 pemain terakhir aktif', ...(players.length ? players.map(p => el('div', { class: 'item' },
+    el('b', { text: `${p.name} · level ${p.level}${banned.has(p.id) ? ' · DIBLOKIR' : ''}` }), el('div', { class: 'muted', text: `${p.id} · ${new Date(p.updated).toLocaleString('id')}` }),
+    button('Salin ID', async () => { await navigator.clipboard.writeText(p.id); say('Tersalin'); }, 'gray'),
+    button(banned.has(p.id) ? 'Buka blokir' : 'Blokir', async () => { if (banned.has(p.id)) await del(`bans/${p.id}`); else await put(`bans/${p.id}`, { at: Date.now() }); show('Pemain'); }, 'red'),
+  )) : [el('p', { class: 'muted', text: 'Belum ada pemain' })]))];
+};
+
+let current = '';
+const show = guard(async name => {
+  current = name;
+  $('#nav').replaceChildren(...Object.keys(pages).map(n => el('button', { text: n, class: n === name ? 'on' : '', onclick: () => show(n) })));
+  $('#main').replaceChildren(el('section', { text: 'Memuat…' }));
+  try { const nodes = await pages[name](); if (current === name) $('#main').replaceChildren(...nodes); }
+  catch (e) { $('#main').replaceChildren(panel('Gagal memuat', el('p', { text: e.message }))); }
+});
+
+function loginForm(stored) {
+  const email = el('input', { type: 'email' }), pass = el('input', { type: 'password' });
+  const key = textInput(stored.apiKey), pid = textInput(stored.projectId);
+  $('#main').replaceChildren(panel('Masuk admin', field('Email', email), field('Kata sandi', pass),
+    ...(stored.fromFile ? [] : [field('API key Firebase', key), field('Project ID Firebase', pid)]),
+    button('Masuk', async () => {
+      cfg = { ...stored, apiKey: key.value.trim() || stored.apiKey, projectId: pid.value.trim() || stored.projectId };
+      const d = await http(`${cfg.authBase || 'https://identitytoolkit.googleapis.com/v1'}/accounts:signInWithPassword?key=${cfg.apiKey}`, 'POST', { email: email.value.trim(), password: pass.value, returnSecureToken: true });
+      token = d.idToken; refresh = d.refreshToken; expires = Date.now() + (d.expiresIn - 120) * 1000;
+      if (!(await get('admins/' + d.localId))) return say('Akun ini bukan admin. Buat dokumen admins/' + d.localId + ' di Firestore.');
+      try { localStorage.setItem('admin-cfg', JSON.stringify(cfg)); } catch {}
+      $('#who').textContent = email.value;
+      show('Game');
+    })));
+}
+
+(async () => {
+  let c = {};
+  try { c = JSON.parse(localStorage.getItem('admin-cfg') || '{}'); } catch {}
+  try { const r = await fetch('../cloud.json', { cache: 'no-store' }); if (r.ok) c = { ...(await r.json()), fromFile: true }; } catch {}
+  loginForm(c);
+})();
+</script>
+</body>
+</html>
