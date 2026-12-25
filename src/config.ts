@@ -15,8 +15,11 @@ const unit = (slot: Slot) => (!ADS.testMode && ADS.own[slot]) || TEST_UNITS[slot
 
 export const ADS = {
   /** true = demo ads (safe to click). */
-  testMode: true,
+  testMode: false,
   appId: 'ca-app-pub-9524115008268056~4579554898',
+  /** Which network the Android app uses; the admin panel can switch it. */
+  network: 'startio' as 'startio' | 'admob',
+  startioAppId: '211581338',
   own: { ...OWN_UNITS },
   enabled: { banner: true, interstitial: true, rewarded: true },
   get units() { return { banner: unit('banner'), interstitial: unit('interstitial'), rewarded: unit('rewarded') }; },
@@ -36,7 +39,7 @@ export const ECONOMY = {
 };
 
 /** Shown in the privacy policy. */
-export const APP = { developer: 'PutDev', contactEmail: '', shareUrl: 'https://delsyte.github.io/putdevelopers/' };
+export const APP = { developer: 'PutDev', contactEmail: 'putdevelopers@gmail.com', shareUrl: 'https://delsyte.github.io/putdevelopers/' };
 
 export const RULES = {
   freezeSeconds: 15,

@@ -2,6 +2,7 @@ import { ADS } from '../config.js';
 import { setMuted } from '../audio.js';
 import { noAds } from '../data/save.js';
 import { admobPlugin, AdMobAds } from './admob.js';
+import { startioPlugin, StartioAds } from './startio.js';
 import type { AdProvider } from './types.js';
 import { NoAds, WebMockAds } from './web.js';
 
@@ -15,8 +16,9 @@ class Manager {
   private wantBanner = false;
 
   async init(): Promise<void> {
-    const native = admobPlugin();
-    this.provider = native ? new AdMobAds(native) : ADS.webMockAds ? new WebMockAds() : new NoAds();
+    const admob = admobPlugin(), startio = startioPlugin();
+    this.provider = ADS.network === 'startio' && startio ? new StartioAds(startio)
+      : admob ? new AdMobAds(admob) : ADS.webMockAds ? new WebMockAds() : new NoAds();
     await this.safe(() => this.provider.init(), undefined);
     await this.banner(this.wantBanner);
   }

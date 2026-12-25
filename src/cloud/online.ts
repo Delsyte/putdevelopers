@@ -4,7 +4,7 @@ import { addCoins, setDoubleCoins } from '../data/economy.js';
 import { BOOSTERS, exportSave, importSave, persist, save } from '../data/save.js';
 import { cloudReady, currentSession, deleteDoc, ensureSession, getDoc, listDocs, setDoc, signIn, topDocs, type Doc } from './rest.js';
 
-export const VERSION = 6;
+export const VERSION = 7;
 
 export interface Live {
   maintenance: boolean;
@@ -34,6 +34,7 @@ export function applyLive(d: Record<string, unknown>): void {
   ECONOMY.rewardedCoins = [num(d.rewardedMin, ECONOMY.rewardedCoins[0]!), num(d.rewardedMax, ECONOMY.rewardedCoins[1]!)];
   const ads = (d.ads ?? {}) as Record<string, unknown>;
   if (typeof ads.testMode === 'boolean') ADS.testMode = ads.testMode;
+  if (ads.network === 'startio' || ads.network === 'admob') ADS.network = ads.network;
   for (const slot of ['banner', 'interstitial', 'rewarded'] as const) {
     if (typeof ads[slot] === 'boolean') ADS.enabled[slot] = ads[slot] as boolean;
     const id = ads[slot + 'Id'];

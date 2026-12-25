@@ -106,7 +106,7 @@ pages.Game = async () => {
     panel('Harga (koin)', grid([['freeze', 'Bekukan', 90, p], ['hammer', 'Palu', 100, p], ['vacuum', 'Penyedot', 150, p], ['magnet', 'Magnet', 120, p], ['hint', 'Petunjuk', 50, p], ['revive', 'Lanjut', 200, p], ['skip', 'Lewati', 300, p]])),
     panel('Hadiah', grid([['milestone', 'Bonus tiap 10 level', 100], ['rewardedMin', 'Koin iklan minimal', 50], ['rewardedMax', 'Koin iklan maksimal', 100], ['rewardedPerDay', 'Iklan reward per hari', 8]])),
     panel('Tampil di game', field('Pengumuman di beranda (kosongkan untuk menghapus)', ann), field('Iklan sendiri: alamat gambar (https://)', img), field('Iklan sendiri: link tujuan (https://)', link)),
-    panel('Kontrol', mLabel, field('Versi minimal (versi game sekarang 6; isi 7 untuk memaksa update)', min),
+    panel('Kontrol', mLabel, field('Versi minimal (versi game sekarang 7; isi 8 untuk memaksa update)', min),
       button('Simpan semua', async () => {
         const n = k => Number(inputs[k].value);
         await put('config/live', {
@@ -121,19 +121,21 @@ pages.Game = async () => {
 
 pages.Iklan = async () => {
   const a = ((await get('config/live')) || {}).ads || {};
-  const [tl, test] = check('Mode uji (iklan contoh Google). Matikan hanya untuk rilis.', a.testMode ?? true);
+  const [tl, test] = check('Mode uji (iklan contoh). Matikan hanya untuk pemain asli.', a.testMode ?? false);
   const rows = [['banner', 'Banner', ''], ['interstitial', 'Interstisial', 'ca-app-pub-9524115008268056/7379097722'], ['rewarded', 'Reward', '']].map(([k, label, def]) => {
     const [l, on] = check(label + ' aktif', a[k] ?? true);
     const id = textInput(a[k + 'Id'] ?? def);
     return { k, on, id, nodes: [l, field('ID unit ' + label + ' (pakai tanda /)', id)] };
   });
   const every = numInput(a.every ?? 3);
-  return [panel('AdMob', tl, ...rows.flatMap(r => r.nodes), field('Interstisial tiap berapa level', every), button('Simpan', async () => {
-    const ads = { testMode: test.checked, every: Number(every.value) };
+  const net = el('select', {}, el('option', { value: 'startio', text: 'Start.io (APK dibagikan langsung)' }), el('option', { value: 'admob', text: 'AdMob (rilis Play Store)' }));
+  net.value = a.network ?? 'startio';
+  return [panel('Iklan', field('Jaringan iklan', net), tl, ...rows.flatMap(r => r.nodes), field('Interstisial tiap berapa level', every), button('Simpan', async () => {
+    const ads = { testMode: test.checked, every: Number(every.value), network: net.value };
     for (const r of rows) { ads[r.k] = r.on.checked; ads[r.k + 'Id'] = r.id.value.trim(); }
     await put('config/live', { ads });
     say('Tersimpan');
-  }, 'green'), el('p', { class: 'muted', text: 'App ID (pakai tanda ~) sudah ditanam di aplikasi dan tidak bisa diubah dari sini.' }))];
+  }, 'green'), el('p', { class: 'muted', text: 'Banner dan ID unit hanya berlaku untuk AdMob. App ID AdMob dan Start.io ditanam di aplikasi.' }))];
 };
 
 const DEFAULT_TIERS = [[1, 1, 20000, 30], [2, 2, 17000, 30], [3, 3, 15000, 30], [4, 10, 10000, 0], [11, 50, 5000, 0], [51, 100, 1000, 0]];

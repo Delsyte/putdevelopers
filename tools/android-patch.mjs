@@ -23,6 +23,23 @@ rmSync(`${res}/mipmap-anydpi-v26`, { recursive: true, force: true });
 for (const dir of readdirSync(res)) rmSync(`${res}/${dir}/splash.png`, { force: true });
 cpSync('android-res', res, { recursive: true });
 
+// Start.io: SDK, app ID and our bridge plugin.
+const appId = JSON.parse(readFileSync('capacitor.config.json', 'utf8')).appId;
+const javaDir = `android/app/src/main/java/${appId.replaceAll('.', '/')}`;
+for (const name of ['MainActivity.java', 'StartioPlugin.java']) {
+  writeFileSync(`${javaDir}/${name}`, readFileSync(`android-src/${name}`, 'utf8').replaceAll('__PACKAGE__', appId).replaceAll('__STARTIO_APP_ID__', ADS.startioAppId));
+}
+edit('android/app/build.gradle', g => g.includes('com.startapp:inapp-sdk') ? g
+  : g.replace(/^dependencies \{/m, "dependencies {\n    implementation 'com.startapp:inapp-sdk:5.+'"));
+edit('android/app/src/main/AndroidManifest.xml', xml => {
+  if (xml.includes('startappinitprovider')) return xml;
+  // The app starts the SDK itself (see MainActivity), so the SDK's own auto-start is switched off.
+  const provider = '    <provider android:name="com.startapp.sdk.adsbase.StartAppInitProvider" android:authorities="${applicationId}.startappinitprovider" tools:node="remove" />\n    ';
+  return xml.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ')
+    .replace('</application>', provider + '</application>')
+    .replace('</manifest>', '    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />\n</manifest>');
+});
+
 const code = process.env.GITHUB_RUN_NUMBER ?? '1';
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 edit('android/app/build.gradle', g => g.replace(/versionCode \d+/, `versionCode ${code}`).replace(/versionName "[^"]*"/, `versionName "${version}"`));
