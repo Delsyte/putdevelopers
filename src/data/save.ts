@@ -29,6 +29,14 @@ export interface SaveData {
   telemetry: boolean | null;
   /** Ads are off until this time (event prize). */
   adFreeUntil: number;
+  skin: string;
+  fx: string;
+  skins: string[];
+  effects: string[];
+  /** Invite code typed by a new player, sent once level 5 is done. */
+  refPending: string;
+  refDone: boolean;
+  refClaimed: string[];
   playerName: string;
   claimedMail: string[];
   missions: { date: string; progress: Record<string, number>; claimed: string[] };
@@ -45,6 +53,7 @@ const fresh = (): SaveData => ({
   totalBlocks: 0, coinsEarned: 0, streak: 0, lastLogin: '', ads: { date: '', count: 0 },
   dailyDone: '', dailiesWon: 0, removeAds: false, starterBought: false, achievements: [], tutorialSeen: [],
   seen: [], telemetry: null,
+  skin: 'classic', fx: 'shards', skins: [], effects: [], refPending: '', refDone: false, refClaimed: [],
   adFreeUntil: 0, playerName: '', claimedMail: [], missions: { date: '', progress: {}, claimed: [] },
   settings: { music: true, sfx: true, haptic: true, notify: true, lang: typeof navigator !== 'undefined' && navigator.language?.startsWith('id') ? 'id' : 'en' },
 });

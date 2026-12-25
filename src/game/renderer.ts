@@ -1,5 +1,6 @@
 import { gateOpen } from '../core/board.js';
 import type { Block, BoardState, ColorId, Gate } from '../core/types.js';
+import { PAINT } from './skins.js';
 import { drawIcon, type IconName } from '../ui/icons.js';
 
 /** [top face, side/shadow, highlight]. */
@@ -106,7 +107,7 @@ function shape(c: CanvasRenderingContext2D, b: Block, ox: number, oy: number, ce
   }
 }
 
-export function drawBlock(c: CanvasRenderingContext2D, b: Block, px: number, py: number, cell: number, lifted = 0, highlight = false): void {
+export function drawBlock(c: CanvasRenderingContext2D, b: Block, px: number, py: number, cell: number, lifted = 0, highlight = false, skin = 'classic', time = 0): void {
   const [face, side, light] = PALETTE[b.color];
   const depth = cell * (0.1 + lifted * 0.06), inset = cell * 0.04;
   c.save();
@@ -118,6 +119,13 @@ export function drawBlock(c: CanvasRenderingContext2D, b: Block, px: number, py:
   c.restore();
   c.fillStyle = face;
   shape(c, b, px, py - depth, cell, inset); c.fill('nonzero');
+  const paint = PAINT[skin];
+  if (paint) {
+    c.save();
+    shape(c, b, px, py - depth, cell, inset); c.clip('nonzero');
+    b.cells.forEach(([i, j]) => paint(c, px + i * cell, py + j * cell - depth, cell, time, i * 3 + j * 7 + b.color.length, face));
+    c.restore();
+  }
   for (const [i, j] of b.cells) {
     const x = px + i * cell, y = py + j * cell - depth;
     c.fillStyle = light;

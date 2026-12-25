@@ -8,7 +8,7 @@ import { t } from '../i18n.js';
 
 export type Route =
   | { name: 'privacy' } | { name: 'home' } | { name: 'levels' } | { name: 'shop' } | { name: 'settings' } | { name: 'profile' }
-  | { name: 'events' } | { name: 'missions' } | { name: 'inbox' }
+  | { name: 'events' } | { name: 'missions' } | { name: 'inbox' } | { name: 'invite' }
   | { name: 'play'; mode: Mode; level?: number };
 
 type Screen = (root: HTMLElement, route: Route) => void | (() => void);

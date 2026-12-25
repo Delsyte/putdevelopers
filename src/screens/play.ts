@@ -2,12 +2,13 @@ import { AdManager } from '../ads/AdManager.js';
 import { buzz, sfx } from '../audio.js';
 import { ECONOMY, RULES } from '../config.js';
 import type { Block, Feature } from '../core/types.js';
-import { addCoins, buyBooster, dailyReward, highScoreReward, levelReward, milestoneReward, spend } from '../data/economy.js';
+import { addCoins, boosted, buyBooster, coinMultiplier, dailyReward, highScoreReward, levelReward, milestoneReward, spend } from '../data/economy.js';
 import { BOOSTERS, persist, save, today, type Booster } from '../data/save.js';
 import { Session, type Exit } from '../game/session.js';
 import { BoardView } from '../game/view.js';
 import { t } from '../i18n.js';
-import { submitScore, syncSave } from '../cloud/online.js';
+import { finishInvite, submitScore, syncSave } from '../cloud/online.js';
+import { share } from '../share.js';
 import { progress } from '../data/missions.js';
 import { go, onBack, register, type Route } from '../ui/app.js';
 import { svg } from '../ui/icons.js';
@@ -207,18 +208,22 @@ register('play', (root, route) => {
       save.dailyDone = today();
       save.dailiesWon++;
     }
+    coins = boosted(coins); bonus = boosted(bonus);
     save.bestCombo = Math.max(save.bestCombo, session.maxCombo);
     persist();
     void syncSave();
+    void finishInvite();
     sfx('win'); buzz([30, 60, 30, 60, 60]);
     modal(() => [
       h('h3', { text: t('win') }),
       h('div', { class: 'stars', html: [1, 2, 3].map(i => `<span class="${i <= stars ? 'on' : ''}" style="animation-delay:${i * 0.18}s">${svg('star')}</span>`).join('') }),
       coins ? h('div', { class: 'reward', text: `+${coins}` }, icon('coin')) : h('p', { text: t('dailyDone') }),
+      ...(coins && coinMultiplier() > 1 ? [h('p', { text: t('doubled') })] : []),
       ...(bonus ? [h('p', { text: t('milestone', { n: bonus }) })] : []),
       ...(mode === 'adventure' 
         ? [h('button', { class: 'btn primary', text: t('next'), onclick: () => void leave({ name: 'play', mode, level: level + 1 }) })] : []),
       h('button', { class: 'btn', text: t('restart'), onclick: () => void leave({ name: 'play', mode, level }) }),
+      h('button', { class: 'btn', text: t('share'), onclick: () => void share(mode === 'adventure' ? t('shareLevel', { n: level, s: stars }) : t('shareDaily')) }),
       h('button', { class: 'btn', text: t('home'), onclick: () => void leave({ name: 'home' }) }),
     ], false);
     for (let i = 0; i < stars; i++) later(500 + i * 180, () => sfx('star', i));
@@ -276,7 +281,7 @@ register('play', (root, route) => {
     finished = true;
     if (mode !== 'classic') { go({ name: mode === 'adventure' ? 'levels' : 'home' }); return; }
     const record = session.score > save.highScore;
-    const coins = record && session.score > 0 ? highScoreReward(session.score) : 0;
+    const coins = record && session.score > 0 ? boosted(highScoreReward(session.score)) : 0;
     if (record) save.highScore = session.score;
     recordRun();
     modal(() => [
@@ -284,6 +289,7 @@ register('play', (root, route) => {
       h('div', { class: 'final', text: String(session.score) }),
       h('p', { text: `${t('mostBlocks')}: ${session.released} · ${t('bestCombo')}: x${session.maxCombo}` }),
       h('button', { class: 'btn primary', text: t('playAgain'), onclick: () => go({ name: 'play', mode }) }),
+      h('button', { class: 'btn', text: t('share'), onclick: () => void share(t('shareScore', { n: session.score })) }),
       h('button', { class: 'btn', text: t('home'), onclick: () => go({ name: 'home' }) }),
     ], false);
     if (coins) addCoins(coins);

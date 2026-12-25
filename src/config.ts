@@ -36,7 +36,7 @@ export const ECONOMY = {
 };
 
 /** Shown in the privacy policy. */
-export const APP = { developer: 'PutDev', contactEmail: '' };
+export const APP = { developer: 'PutDev', contactEmail: '', shareUrl: 'https://delsyte.github.io/putdevelopers/' };
 
 export const RULES = {
   freezeSeconds: 15,

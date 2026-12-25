@@ -1,4 +1,4 @@
-import { addCoins } from './economy.js';
+import { addCoins, boosted } from './economy.js';
 import { persist, save } from './save.js';
 
 export interface Achievement { id: string; coins: number; goal: number; value: () => number; name: [string, string]; }
@@ -25,7 +25,7 @@ export function checkAchievements(): Achievement[] {
   const unlocked = ACHIEVEMENTS.filter(a => !save.achievements.includes(a.id) && a.value() >= a.goal);
   for (const a of unlocked) {
     save.achievements.push(a.id);
-    addCoins(a.coins);
+    addCoins(boosted(a.coins));
   }
   if (unlocked.length) persist();
   return unlocked;

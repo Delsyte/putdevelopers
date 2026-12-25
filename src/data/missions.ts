@@ -1,5 +1,5 @@
 /** Three daily missions. Progress is counted on the device. */
-import { addCoins } from './economy.js';
+import { addCoins, boosted } from './economy.js';
 import { persist, save, today } from './save.js';
 
 export type MissionKey = 'blocks' | 'levels' | 'boost';
@@ -34,6 +34,6 @@ export function claimMission(key: MissionKey): number {
   const m = missionState().find(x => x.key === key);
   if (!m?.ready) return 0;
   current().claimed.push(key);
-  addCoins(m.coins);
+  addCoins(boosted(m.coins));
   return m.coins;
 }

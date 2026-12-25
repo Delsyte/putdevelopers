@@ -277,3 +277,11 @@ textarea { width: 100%; border-radius: 12px; border: 0; padding: 10px; font: 12p
 @keyframes ring { to { transform: scale(4.5); opacity: 0; } }
 
 @media (max-height: 700px) { .logo-blocks { display: none; } .logo h1 { font-size: 30px; } .hero { padding: 10px 14px 10px 20px; } .hero-play { width: 46px; height: 46px; } .mode { padding: 7px; } .mode-art .ico { width: 24px; height: 24px; } .menu { gap: 9px; } }
+
+/* shop shelf */
+.shelf { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.item-card { display: flex; flex-direction: column; gap: 8px; align-items: stretch; text-align: center; background: var(--panel); border: 2px solid transparent; border-radius: 20px; padding: 10px; }
+.item-card.on { border-color: var(--gold); }
+.item-card canvas { width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; background: #241d52; }
+.tabs .tab { padding: 10px 2px; font-size: 13px; }
+.notice.hidden { display: none; }

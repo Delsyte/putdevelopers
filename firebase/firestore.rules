@@ -1,0 +1,71 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+    function admin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function now() { return request.time.toMillis(); }
+
+    match /admins/{uid} { allow get: if owner(uid); }
+    match /bans/{uid} { allow read, write: if admin(); }
+    match /notifications/{id} { allow read, write: if admin(); }
+    match /config/{id} { allow read: if signedIn(); allow write: if admin(); }
+    match /gifts/{id} { allow read: if signedIn(); allow write: if admin(); }
+
+    match /events/{event} {
+      allow read: if signedIn();
+      allow write: if admin();
+      match /scores/{uid} {
+        function e() { return get(/databases/$(database)/documents/events/$(event)).data; }
+        function valid() {
+          return request.resource.data.keys().hasOnly(['score', 'name', 'at'])
+            && request.resource.data.score is int
+            && request.resource.data.score > 0 && request.resource.data.score < 2000000
+            && request.resource.data.name is string && request.resource.data.name.size() <= 24
+            && now() >= e().start && now() < e().end
+            && !exists(/databases/$(database)/documents/bans/$(uid));
+        }
+        allow read: if signedIn();
+        allow create: if owner(uid) && valid();
+        allow update: if owner(uid) && valid() && request.resource.data.score > resource.data.score;
+        allow delete: if admin();
+      }
+    }
+
+    match /players/{uid} {
+      allow read: if owner(uid) || admin();
+      allow create, update: if owner(uid)
+        && request.resource.data.keys().hasOnly(['name', 'save', 'level', 'updated'])
+        && request.resource.data.save.size() < 100000;
+      allow delete: if owner(uid) || admin();
+      match /mail/{id} {
+        allow read, delete: if owner(uid) || admin();
+        allow create, update: if admin();
+      }
+    }
+
+    match /referrals/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && code == request.auth.uid[0:8].upper();
+      match /uses/{uid} {
+        function inviter() { return get(/databases/$(database)/documents/referrals/$(code)).data.uid; }
+        allow read: if owner(uid) || (signedIn() && inviter() == request.auth.uid);
+        allow create: if owner(uid) && inviter() != uid
+          && get(/databases/$(database)/documents/invited/$(uid)).data.code == code;
+      }
+    }
+    match /invited/{uid} {
+      allow get, create: if owner(uid);
+    }
+
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow list, write: if admin();
+      match /uses/{uid} {
+        allow get: if owner(uid);
+        allow create: if owner(uid) && get(/databases/$(database)/documents/codes/$(code)).data.expires > now();
+      }
+    }
+  }
+}

@@ -52,7 +52,7 @@ const banned = new Set((await list('bans')).map(b => b.id));
 const events = await list('events');
 for (const e of events) {
   if (e.end > now) continue;
-  if (e.autoPay && !e.paid) {
+  if (e.type !== 'double' && e.autoPay && !e.paid) {
     const rows = await http(`${DB}/events/${e.id}:runQuery`, 'POST', { structuredQuery: {
       from: [{ collectionId: 'scores' }], orderBy: [{ field: { fieldPath: 'score' }, direction: 'DESCENDING' }], limit: 100 } });
     const ranked = rows.filter(r => r.document).map(r => toDoc(r.document)).filter(s => !banned.has(s.id));
@@ -66,7 +66,7 @@ for (const e of events) {
   if (e.repeatHours > 0 && !e.rolled) {
     const length = e.repeatHours * 3_600_000;
     await put(`events/${e.id.split('-')[0]}-${now.toString(36)}`, {
-      title: e.title, start: now, end: now + length, tiers: e.tiers, autoPay: !!e.autoPay, repeatHours: e.repeatHours, paid: false });
+      title: e.title, type: e.type || 'score', start: now, end: now + length, tiers: e.tiers, autoPay: !!e.autoPay, repeatHours: e.repeatHours, paid: false });
     await put(`events/${e.id}`, { rolled: true });
     console.log('next round of', e.title);
   }

@@ -1,9 +1,9 @@
-import { claimLogin, pendingLogin } from '../data/economy.js';
+import { claimLogin, coinMultiplier, pendingLogin } from '../data/economy.js';
 import { save, today } from '../data/save.js';
 import { t } from '../i18n.js';
 import { setConsent } from '../telemetry.js';
 import { bottomNav, go, register } from '../ui/app.js';
-import { live, loadEvents, loadMail, playerName, running, syncSave, VERSION } from '../cloud/online.js';
+import { finishInvite, live, loadEvents, loadMail, playerName, running, syncSave, VERSION } from '../cloud/online.js';
 import { cloudReady } from '../cloud/rest.js';
 import { askNotifications, scheduleReminders } from '../notify.js';
 import { announceAchievements, coinPill, h, icon, modal } from '../ui/dom.js';
@@ -46,6 +46,7 @@ register('home', root => {
   const stars = Object.values(save.stars).reduce((a, b) => a + b, 0);
   const badge = h('em', { class: 'dot hidden' });
   const eventBox = h('button', { class: 'event-strip hidden', onclick: () => go({ name: 'events' }) });
+  const doubleBox = h('div', { class: 'notice' + (coinMultiplier() > 1 ? '' : ' hidden'), text: t('doubled') });
   let timer = 0, alive = true;
 
   root.append(
@@ -61,6 +62,7 @@ register('home', root => {
       ...(live.announcement ? [h('div', { class: 'notice', text: live.announcement })] : []),
       ...(live.adImage.startsWith('https://') ? [h('a', { class: 'house', href: live.adLink.startsWith('https://') ? live.adLink : '#', target: '_blank' }, h('img', { src: live.adImage, alt: '' }))] : []),
       eventBox,
+      doubleBox,
       h('button', { class: 'hero', onclick: () => go({ name: 'levels' }) },
         h('span', {}, h('small', { text: t('adventure') }), h('b', { text: t('level', { n: save.unlocked }) })),
         h('span', { class: 'hero-play' }, icon('play'))),
@@ -79,7 +81,8 @@ register('home', root => {
   if (cloudReady()) {
     void loadEvents().then(events => {
       if (!alive) return;
-      const e = events.find(x => running(x));
+      doubleBox.classList.toggle('hidden', coinMultiplier() === 1);
+      const e = events.find(x => running(x) && x.type !== 'double') ?? events.find(x => running(x));
       void scheduleReminders(e?.end ?? 0);
       if (!e) return;
       const left = h('small');
@@ -90,6 +93,7 @@ register('home', root => {
     }).catch(() => {});
     void loadMail().then(m => badge.classList.toggle('hidden', !m.length)).catch(() => {});
     void syncSave();
+    void finishInvite();
   } else void scheduleReminders();
 
   const greet = () => { if (!blocker()) dailyBonus(); };

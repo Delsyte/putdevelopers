@@ -101,3 +101,9 @@ android-res/      ikon launcher
 ## Keterbatasan
 
 Koin, progres, kode cadangan, dan batas iklan harian bisa dimanipulasi pemain karena tidak ada server. Belum ada cadangan cloud.
+
+## Versi 4
+- 18 skin balok dan 12 efek pecahan (Toko > Skin / Efek).
+- Event "Koin 2x" (admin > Event > Jenis), tombol bagikan, undang teman.
+- Update satu file: upload `update.zip` ke root repo, workflow "Apply update" membongkar lalu build.
+- Setelah update ke versi 4, publish ulang `firebase/firestore.rules`.

@@ -1,10 +1,10 @@
 /** Game features that live on the server. Every call fails softly: the game always works offline. */
 import { ADS, ECONOMY } from '../config.js';
-import { addCoins } from '../data/economy.js';
+import { addCoins, setDoubleCoins } from '../data/economy.js';
 import { BOOSTERS, exportSave, importSave, persist, save } from '../data/save.js';
 import { cloudReady, currentSession, deleteDoc, ensureSession, getDoc, listDocs, setDoc, signIn, topDocs, type Doc } from './rest.js';
 
-export const VERSION = 3;
+export const VERSION = 4;
 
 export interface Live {
   maintenance: boolean;
@@ -16,7 +16,7 @@ export interface Live {
 export const live: Live = { maintenance: false, minVersion: 0, announcement: '', adImage: '', adLink: '' };
 
 export interface Tier { from: number; to: number; coins: number; adFreeDays: number; }
-export interface GameEvent { id: string; title: string; start: number; end: number; tiers: Tier[]; }
+export interface GameEvent { id: string; title: string; start: number; end: number; tiers: Tier[]; type?: 'score' | 'double'; }
 export interface Mail { id: string; title: string; coins: number; adFreeDays: number; booster: number; global: boolean; }
 
 const LIVE_KEY = 'prisma-slide-live';
@@ -59,6 +59,7 @@ export const playerName = (): string => save.playerName || 'Pemain ' + (currentS
 // ----- events -----
 export async function loadEvents(): Promise<GameEvent[]> {
   const all = await listDocs('events') as unknown as GameEvent[];
+  setDoubleCoins(all.filter(e => e.type === 'double' && e.end > Date.now()).map(e => [e.start, e.end]));
   return all.filter(e => e.end > Date.now() - 2 * 86_400_000).sort((a, b) => a.end - b.end);
 }
 export const running = (e: GameEvent, now = Date.now()) => now >= e.start && now < e.end;
@@ -71,7 +72,7 @@ export async function submitScore(score: number): Promise<void> {
   try {
     const { uid } = await ensureSession();
     for (const e of await loadEvents()) {
-      if (!running(e)) continue;
+      if (!running(e) || e.type === 'double') continue;
       const mine = await getDoc(`events/${e.id}/scores/${uid}`);
       if (!mine || (mine.score as number) < score)
         await setDoc(`events/${e.id}/scores/${uid}`, { score, name: playerName(), at: Date.now() });
@@ -138,4 +139,62 @@ export async function signInAndRestore(email: string, password: string): Promise
   const d = await getDoc(`players/${uid}`);
   if (typeof d?.save === 'string') importSave(d.save);
   lastSent = '';
+}
+
+// ----- invite friends -----
+export const INVITE = { friend: 500, inviter: 1000, max: 20, level: 5, newUntil: 20 };
+const codeOf = (uid: string) => uid.slice(0, 8).toUpperCase();
+
+/** The player's own code, published so friends can use it. */
+export async function myInviteCode(): Promise<string> {
+  const { uid } = await ensureSession();
+  const code = codeOf(uid);
+  if (!await getDoc(`referrals/${code}`)) await setDoc(`referrals/${code}`, { uid });
+  return code;
+}
+
+/** A new player types a friend's code. The reward comes after level 5. */
+export async function enterInvite(raw: string): Promise<'ok' | 'invalid' | 'late'> {
+  if (save.refDone || save.refPending || save.unlocked > INVITE.newUntil) return 'late';
+  const code = raw.trim().toUpperCase();
+  if (!/^[A-Z0-9]{6,8}$/.test(code)) return 'invalid';
+  const { uid } = await ensureSession();
+  const owner = await getDoc(`referrals/${code}`);
+  if (!owner || owner.uid === uid) return 'invalid';
+  save.refPending = code;
+  persist();
+  await finishInvite();
+  return 'ok';
+}
+
+/** Records the invite once the friend has really played. Returns the coins won. */
+export async function finishInvite(): Promise<number> {
+  const code = save.refPending;
+  if (!code || save.refDone || save.unlocked <= INVITE.level || !cloudReady()) return 0;
+  try {
+    const { uid } = await ensureSession();
+    // "invited" can be written once per account, which stops repeat rewards.
+    const before = await getDoc(`invited/${uid}`);
+    if (!before) await setDoc(`invited/${uid}`, { code, at: Date.now() });
+    else if (before.code !== code) { save.refPending = ''; save.refDone = true; persist(); return 0; }
+    if (!await getDoc(`referrals/${code}/uses/${uid}`)) await setDoc(`referrals/${code}/uses/${uid}`, { at: Date.now() });
+    save.refPending = ''; save.refDone = true; persist();
+    addCoins(INVITE.friend);
+    return INVITE.friend;
+  } catch { return 0; }
+}
+
+/** Friends who joined with this player's code; pays for the new ones. */
+export async function claimInvites(): Promise<{ friends: number; coins: number }> {
+  const code = await myInviteCode();
+  const uses = (await listDocs(`referrals/${code}/uses`)).slice(0, INVITE.max);
+  const fresh = uses.filter(u => !save.refClaimed.includes(u.id)).slice(0, Math.max(0, INVITE.max - save.refClaimed.length));
+  const coins = fresh.length * INVITE.inviter;
+  if (fresh.length) {
+    save.refClaimed = [...save.refClaimed, ...fresh.map(u => u.id)];
+    persist();
+    addCoins(coins);
+    await syncSave(true);
+  }
+  return { friends: uses.length, coins };
 }

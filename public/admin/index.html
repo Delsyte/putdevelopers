@@ -106,7 +106,7 @@ pages.Game = async () => {
     panel('Harga (koin)', grid([['freeze', 'Bekukan', 90, p], ['hammer', 'Palu', 100, p], ['vacuum', 'Penyedot', 150, p], ['magnet', 'Magnet', 120, p], ['hint', 'Petunjuk', 50, p], ['revive', 'Lanjut', 200, p], ['skip', 'Lewati', 300, p]])),
     panel('Hadiah', grid([['milestone', 'Bonus tiap 10 level', 100], ['rewardedMin', 'Koin iklan minimal', 50], ['rewardedMax', 'Koin iklan maksimal', 100], ['rewardedPerDay', 'Iklan reward per hari', 8]])),
     panel('Tampil di game', field('Pengumuman di beranda (kosongkan untuk menghapus)', ann), field('Iklan sendiri: alamat gambar (https://)', img), field('Iklan sendiri: link tujuan (https://)', link)),
-    panel('Kontrol', mLabel, field('Versi minimal (versi game sekarang 3; isi 4 untuk memaksa update)', min),
+    panel('Kontrol', mLabel, field('Versi minimal (versi game sekarang 4; isi 5 untuk memaksa update)', min),
       button('Simpan semua', async () => {
         const n = k => Number(inputs[k].value);
         await put('config/live', {
@@ -155,28 +155,35 @@ async function payout(e) {
 
 pages.Event = async () => {
   const events = (await list('events')).sort((a, b) => b.start - a.start);
+  const type = el('select', {}, el('option', { value: 'score', text: 'Turnamen skor (mode Klasik)' }), el('option', { value: 'double', text: 'Koin 2x (tanpa peringkat)' }));
   const title = textInput('Turnamen Balok'), start = el('input', { type: 'datetime-local', value: local(Date.now()) });
   const hours = el('select', {}, el('option', { value: '24', text: '24 jam' }), el('option', { value: '48', text: '48 jam' }));
   hours.value = '48';
   const [rl, repeat] = check('Ulangi otomatis setelah selesai', false);
   const [al, auto] = check('Bagikan hadiah otomatis (tanpa diperiksa dulu)', false);
   const tiers = DEFAULT_TIERS.map(t => t.map(numInput));
-  const form = panel('Buat event', field('Judul', title), el('div', { class: 'grid' }, field('Mulai', start), field('Durasi', hours)),
-    el('label', { text: 'Hadiah: dari peringkat · sampai · koin · hari bebas iklan' }), ...tiers.map(r => el('div', { class: 'tier' }, ...r)), rl, al,
+  let prizeLabel, prizeRows, autoRow;
+  const form = panel('Buat event', field('Jenis', type), field('Judul', title), el('div', { class: 'grid' }, field('Mulai', start), field('Durasi', hours)),
+    prizeLabel = el('label', { text: 'Hadiah: dari peringkat · sampai · koin · hari bebas iklan' }), ...(prizeRows = tiers.map(r => el('div', { class: 'tier' }, ...r))), rl, autoRow = al,
     button('Buat event', async () => {
       const from = new Date(start.value).getTime(), h = Number(hours.value);
       if (!title.value.trim() || !from) return say('Isi judul dan waktu mulai');
       await put(`events/${newId()}`, {
-        title: title.value.trim(), start: from, end: from + h * 3600000, paid: false, autoPay: auto.checked, repeatHours: repeat.checked ? h : 0,
-        tiers: tiers.map(r => r.map(i => Number(i.value))).filter(r => r[0] > 0).map(([f, to, coins, adFreeDays]) => ({ from: f, to, coins, adFreeDays })),
+        title: title.value.trim(), type: type.value, start: from, end: from + h * 3600000, paid: false, autoPay: type.value === 'score' && auto.checked, repeatHours: repeat.checked ? h : 0,
+        tiers: type.value === 'double' ? [] : tiers.map(r => r.map(i => Number(i.value))).filter(r => r[0] > 0).map(([f, to, coins, adFreeDays]) => ({ from: f, to, coins, adFreeDays })),
       });
       say('Event dibuat'); show('Event');
     }, 'green'));
+  type.onchange = () => {
+    const double = type.value === 'double';
+    for (const n of [prizeLabel, autoRow, ...prizeRows]) n.style.display = double ? 'none' : '';
+    title.value = double ? 'Koin 2x' : 'Turnamen Balok';
+  };
   const rows = events.map(e => {
-    const now = Date.now(), state = now < e.start ? 'Akan datang' : now < e.end ? 'Berjalan' : e.paid ? 'Selesai, hadiah terkirim' : 'Selesai, hadiah BELUM dikirim';
+    const now = Date.now(), double = e.type === 'double', state = now < e.start ? 'Akan datang' : now < e.end ? 'Berjalan' : double ? 'Selesai' : e.paid ? 'Selesai, hadiah terkirim' : 'Selesai, hadiah BELUM dikirim';
     const board = el('div');
     return el('div', { class: 'item' }, el('b', { text: e.title }), el('div', { class: 'muted', text: `${state} · ${new Date(e.start).toLocaleString('id')} s/d ${new Date(e.end).toLocaleString('id')}` }),
-      button('Lihat peringkat', async () => {
+      double ? null : button('Lihat peringkat', async () => {
         const s = await topDocs(`events/${e.id}`, 'scores', 'score', 100);
         board.replaceChildren(...(s.length ? s.map((x, i) => el('div', { class: 'item' }, el('span', { text: `#${i + 1} ${x.name} · ${x.score}` }),
           el('div', { class: 'muted', text: x.id }),
@@ -184,7 +191,7 @@ pages.Event = async () => {
           button('Blokir pemain', async () => { if (!confirm('Blokir pemain ini dari event?')) return; await put(`bans/${x.id}`, { at: Date.now() }); await del(`events/${e.id}/scores/${x.id}`); say('Diblokir'); board.replaceChildren(); }, 'red'),
         )) : [el('div', { class: 'muted', text: 'Belum ada skor' })]));
       }),
-      e.end <= now && !e.paid ? button('Bagikan hadiah', async () => { if (!confirm('Sudah cek peringkatnya? Hadiah akan dikirim.')) return; say(`Hadiah terkirim ke ${await payout(e)} pemain`); show('Event'); }, 'green') : null,
+      !double && e.end <= now && !e.paid ? button('Bagikan hadiah', async () => { if (!confirm('Sudah cek peringkatnya? Hadiah akan dikirim.')) return; say(`Hadiah terkirim ke ${await payout(e)} pemain`); show('Event'); }, 'green') : null,
       button('Hapus event', async () => { if (!confirm('Hapus event ini?')) return; await del(`events/${e.id}`); show('Event'); }, 'red'), board);
   });
   return [form, panel('Daftar event', ...(rows.length ? rows : [el('p', { class: 'muted', text: 'Belum ada event' })]))];

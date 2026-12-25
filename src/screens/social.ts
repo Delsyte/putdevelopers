@@ -28,19 +28,22 @@ async function fill(body: HTMLElement, load: () => Promise<Node[]>): Promise<voi
 
 register('events', root => {
   const body = h('div', { class: 'scroll' });
-  let timer = 0;
+  const timers: number[] = [];
   root.append(header(t('events')), body, bottomNav('events'));
 
   async function view(e: GameEvent): Promise<Node[]> {
-    const list = e.start <= Date.now() ? await scores(e.id) : [];
+    const double = e.type === 'double';
+    const list = !double && e.start <= Date.now() ? await scores(e.id) : [];
     const me = currentSession()?.uid;
     const left = h('small');
     const tick = () => {
       const now = Date.now();
       left.textContent = now < e.start ? `${t('startsIn')} ${clockText(e.start - now)}` : now < e.end ? `${t('endsIn')} ${clockText(e.end - now)}` : t('ended');
     };
-    tick(); timer = window.setInterval(tick, 1000);
+    tick(); timers.push(window.setInterval(tick, 1000));
     const mine = list.findIndex(x => x.id === me);
+    if (double) return [h('div', { class: 'banner-card' }, icon('coin'), h('h3', { text: e.title }), left, h('p', { text: t('doubleRule') }),
+      ...(running(e) ? [h('button', { class: 'btn gold', text: t('playEvent'), onclick: () => go({ name: 'levels' }) })] : []))];
     return [
       h('div', { class: 'banner-card' }, icon('trophy'), h('h3', { text: e.title }), left, h('p', { text: t('eventRule') }),
         ...(running(e) ? [h('button', { class: 'btn gold', text: t('playEvent'), onclick: () => go({ name: 'play', mode: 'classic' }) })] : [])),
@@ -56,10 +59,12 @@ register('events', root => {
 
   void fill(body, async () => {
     const events = await loadEvents();
-    const e = events.find(x => running(x)) ?? events.find(x => x.start > Date.now()) ?? events[events.length - 1];
-    return e ? view(e) : [note(t('noEvent'))];
+    // Every running event is listed; otherwise the next one, or the last one.
+    let shown = events.filter(x => running(x));
+    if (!shown.length) shown = [events.find(x => x.start > Date.now()) ?? events[events.length - 1]].filter(x => x !== undefined);
+    return shown.length ? (await Promise.all(shown.map(view))).flat() : [note(t('noEvent'))];
   });
-  return () => clearInterval(timer);
+  return () => timers.forEach(clearInterval);
 });
 
 const MISSION_TEXT: Record<MissionKey, [string, IconName]> = { blocks: ['mBlocks', 'square'], levels: ['mLevels', 'star'], boost: ['mBoost', 'hammer'] };

@@ -13,6 +13,18 @@ export function addCoins(n: number): void {
   emit(n);
 }
 
+const BOOST_KEY = 'prisma-slide-double';
+/** [start, end] of double-coin events, remembered for offline play. */
+export function setDoubleCoins(ranges: [number, number][]): void {
+  try { localStorage.setItem(BOOST_KEY, JSON.stringify(ranges)); } catch { /* storage unavailable */ }
+}
+export function coinMultiplier(now = Date.now()): number {
+  try { return (JSON.parse(localStorage.getItem(BOOST_KEY) ?? '[]') as [number, number][]).some(([a, b]) => now >= a && now < b) ? 2 : 1; }
+  catch { return 1; }
+}
+/** Coins won by playing: doubled while the event runs. Prizes and codes use addCoins. */
+export const boosted = (n: number): number => n * coinMultiplier();
+
 export function spend(n: number): boolean {
   if (save.coins < n) return false;
   save.coins -= n;
@@ -51,8 +63,9 @@ export function claimLogin(): number {
   if (!p) return 0;
   save.lastLogin = today();
   save.streak = p.streak;
-  addCoins(p.coins);
-  return p.coins;
+  const coins = boosted(p.coins);
+  addCoins(coins);
+  return coins;
 }
 
 export function rewardedLeft(): number {

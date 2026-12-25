@@ -3,10 +3,11 @@ import { axisAllows, DIRS, exitAt, gateOpen, group, groupFits, movable, moveGrou
 import type { Block, Gate, Side } from '../core/types.js';
 import { buzz, sfx } from '../audio.js';
 import { drawIcon } from '../ui/icons.js';
+import { save } from '../data/save.js';
+import { burst, stepParticles, type Particle } from './effects.js';
 import { drawBlock, drawBoard, gateRect, layoutFor, PALETTE, type Layout } from './renderer.js';
 import type { Exit, Session } from './session.js';
 
-interface Particle { x: number; y: number; vx: number; vy: number; life: number; size: number; color: string; spin: number; }
 interface Leaving { block: Block; side: Side; t: number; }
 interface Floater { x: number; y: number; text: string; life: number; }
 
@@ -144,14 +145,7 @@ export class BoardView {
     const r = gateRect(this.session.state, this.layout, e.gate);
     const [face, , light] = PALETTE[e.block.color];
     const [dx, dy] = DIRS[e.gate.side];
-    for (let i = 0; i < 36; i++) {
-      const spread = 60 + Math.random() * 220;
-      this.particles.push({
-        x: r.x + Math.random() * r.w, y: r.y + Math.random() * r.h,
-        vx: dx * spread + (Math.random() - 0.5) * 180, vy: dy * spread + (Math.random() - 0.5) * 180,
-        life: 0.5 + Math.random() * 0.6, size: 3 + Math.random() * 6, color: i % 3 ? face : light, spin: Math.random() * 6,
-      });
-    }
+    this.particles.push(...burst(save.fx, { ...r, dx, dy, face, light }));
     this.floaters.push({ x: r.x + r.w / 2 - dx * this.layout.cell, y: r.y + r.h / 2 - dy * this.layout.cell, text: `+${e.points}`, life: 1 });
     this.shake = 0.18;
     sfx('exit', e.combo - 1); buzz(e.combo > 1 ? [20, 30, 30] : 22);
@@ -207,7 +201,7 @@ export class BoardView {
       p.x += (tx - p.x) * k; p.y += (ty - p.y) * k;
       const pop = Math.max(0, Math.min(1, this.appear * 2 - i * 0.07));
       c.globalAlpha = pop;
-      drawBlock(c, b, x + p.x * cell, y + p.y * cell - (1 - pop) * 30, cell, dragged ? 1 : 0, this.targeting || hint?.id === b.id);
+      drawBlock(c, b, x + p.x * cell, y + p.y * cell - (1 - pop) * 30, cell, dragged ? 1 : 0, this.targeting || hint?.id === b.id, save.skin, this.time);
       c.globalAlpha = 1;
     });
 
@@ -215,7 +209,7 @@ export class BoardView {
 
     if (hint && !hint.gate) {
       const b = s.blocks.find(o => o.id === hint.id);
-      if (b) { c.globalAlpha = 0.35 + Math.sin(this.time * 6) * 0.15; drawBlock(c, b, x + hint.x * cell, y + hint.y * cell, cell); c.globalAlpha = 1; }
+      if (b) { c.globalAlpha = 0.35 + Math.sin(this.time * 6) * 0.15; drawBlock(c, b, x + hint.x * cell, y + hint.y * cell, cell, 0, false, save.skin, this.time); c.globalAlpha = 1; }
     }
 
     this.leaving = this.leaving.filter(l => (l.t += dt * 3) < 1);
@@ -223,20 +217,11 @@ export class BoardView {
       const [dx, dy] = DIRS[l.side], dist = l.t * l.t * cell * Math.max(s.w, s.h);
       c.save();
       c.beginPath(); c.rect(x, y - cell * 0.2, s.w * cell, s.h * cell + cell * 0.2); c.clip();
-      drawBlock(c, l.block, x + l.block.x * cell + dx * dist, y + l.block.y * cell + dy * dist, cell, 1);
+      drawBlock(c, l.block, x + l.block.x * cell + dx * dist, y + l.block.y * cell + dy * dist, cell, 1, false, save.skin, this.time);
       c.restore();
     }
 
-    this.particles = this.particles.filter(p => (p.life -= dt) > 0);
-    for (const p of this.particles) {
-      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; p.spin += dt * 8;
-      c.save();
-      c.globalAlpha = Math.min(1, p.life * 2);
-      c.translate(p.x, p.y); c.rotate(p.spin);
-      c.fillStyle = p.color;
-      c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
-      c.restore();
-    }
+    this.particles = stepParticles(c, this.particles, dt);
 
     this.floaters = this.floaters.filter(f => (f.life -= dt) > 0);
     c.textAlign = 'center';
