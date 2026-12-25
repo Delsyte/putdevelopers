@@ -191,7 +191,7 @@ register('settings', root => {
     } }, h('span', { text: label }), knob);
     return button;
   };
-  const toggle = (label: string, key: 'music' | 'sfx' | 'haptic' | 'notify') =>
+  const toggle = (label: string, key: 'music' | 'sfx' | 'haptic' | 'notify' | 'animate') =>
     switchRow(label, save.settings[key], () => {
       const on = (save.settings[key] = !save.settings[key]);
       persist(); syncMusic();
@@ -201,7 +201,7 @@ register('settings', root => {
 
   root.append(header(t('settings')), h('div', { class: 'scroll' },
     h('h3', { class: 'chapter', text: t('audio') }),
-    toggle(t('music'), 'music'), toggle(t('sfx'), 'sfx'), toggle(t('haptic'), 'haptic'), toggle(t('notify'), 'notify'),
+    toggle(t('music'), 'music'), toggle(t('sfx'), 'sfx'), toggle(t('haptic'), 'haptic'), toggle(t('notify'), 'notify'), toggle(t('animate'), 'animate'),
     ...account(),
     h('h3', { class: 'chapter', text: t('general') }),
     item(t('invite'), () => go({ name: 'invite' })),

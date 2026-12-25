@@ -4,7 +4,7 @@ import { addCoins, setDoubleCoins } from '../data/economy.js';
 import { BOOSTERS, exportSave, importSave, persist, save } from '../data/save.js';
 import { cloudReady, currentSession, deleteDoc, ensureSession, getDoc, listDocs, setDoc, signIn, topDocs, type Doc } from './rest.js';
 
-export const VERSION = 4;
+export const VERSION = 5;
 
 export interface Live {
   maintenance: boolean;

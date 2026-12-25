@@ -107,3 +107,7 @@ Koin, progres, kode cadangan, dan batas iklan harian bisa dimanipulasi pemain ka
 - Event "Koin 2x" (admin > Event > Jenis), tombol bagikan, undang teman.
 - Update satu file: upload `update.zip` ke root repo, workflow "Apply update" membongkar lalu build.
 - Setelah update ke versi 4, publish ulang `firebase/firestore.rules`.
+
+## Versi 5
+- 20 tema bergambar untuk mode Petualangan, ganti tiap 20 level (`src/game/themes.ts`).
+- Pengaturan > Animasi latar. Aturan database tidak berubah.

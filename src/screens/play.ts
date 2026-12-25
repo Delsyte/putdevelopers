@@ -9,6 +9,8 @@ import { BoardView } from '../game/view.js';
 import { t } from '../i18n.js';
 import { finishInvite, submitScore, syncSave } from '../cloud/online.js';
 import { share } from '../share.js';
+import { mountScenery } from '../game/scenery.js';
+import { THEME_LEVELS, themeFor } from '../game/themes.js';
 import { progress } from '../data/missions.js';
 import { go, onBack, register, type Route } from '../ui/app.js';
 import { svg } from '../ui/icons.js';
@@ -55,6 +57,16 @@ register('play', (root, route) => {
     timeUp: () => later(100, () => fail('time')),
     frame: updateHud,
   });
+  // Adventure levels wear a theme that changes every 20 levels.
+  let stopScenery: (() => void) | undefined;
+  if (mode === 'adventure') {
+    const theme = themeFor(level);
+    view.tone = theme.board;
+    const scene = h('canvas', { class: 'scenery', 'aria-hidden': 'true' });
+    root.prepend(scene);
+    stopScenery = mountScenery(scene, theme);
+    if ((level - 1) % THEME_LEVELS === 0) later(400, () => flash(theme.name[save.settings.lang === 'id' ? 0 : 1]));
+  }
   view.tutorial = mode === 'adventure' && level <= 5 && !save.tutorialSeen.includes(level);
 
   function updateHud(): void {
@@ -333,6 +345,7 @@ register('play', (root, route) => {
   return () => {
     alive = false;
     view.destroy();
+    stopScenery?.();
     timeouts.forEach(clearTimeout);
     document.removeEventListener('visibilitychange', hidden);
   };

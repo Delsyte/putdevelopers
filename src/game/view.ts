@@ -24,6 +24,8 @@ export class BoardView {
   targeting = false;
   locked = false;
   tutorial = false;
+  /** Board colours of the level theme. */
+  tone?: [string, string];
   private hint: { id: string; x: number; y: number; gate?: Gate; until: number } | null = null;
   private layout: Layout = { cell: 1, x: 0, y: 0, frame: 0 };
   private ctx: CanvasRenderingContext2D;
@@ -179,7 +181,7 @@ export class BoardView {
       c.translate((Math.random() - 0.5) * this.shake * 24, (Math.random() - 0.5) * this.shake * 24);
     }
     const hint = this.hint && this.hint.until > this.time ? this.hint : null;
-    drawBoard(c, s, this.layout, this.time, hint?.gate);
+    drawBoard(c, s, this.layout, this.time, hint?.gate, this.tone);
 
     s.blocks.forEach((b, i) => {
       let p = this.shown.get(b.id);

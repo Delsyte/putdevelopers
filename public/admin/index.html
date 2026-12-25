@@ -106,7 +106,7 @@ pages.Game = async () => {
     panel('Harga (koin)', grid([['freeze', 'Bekukan', 90, p], ['hammer', 'Palu', 100, p], ['vacuum', 'Penyedot', 150, p], ['magnet', 'Magnet', 120, p], ['hint', 'Petunjuk', 50, p], ['revive', 'Lanjut', 200, p], ['skip', 'Lewati', 300, p]])),
     panel('Hadiah', grid([['milestone', 'Bonus tiap 10 level', 100], ['rewardedMin', 'Koin iklan minimal', 50], ['rewardedMax', 'Koin iklan maksimal', 100], ['rewardedPerDay', 'Iklan reward per hari', 8]])),
     panel('Tampil di game', field('Pengumuman di beranda (kosongkan untuk menghapus)', ann), field('Iklan sendiri: alamat gambar (https://)', img), field('Iklan sendiri: link tujuan (https://)', link)),
-    panel('Kontrol', mLabel, field('Versi minimal (versi game sekarang 4; isi 5 untuk memaksa update)', min),
+    panel('Kontrol', mLabel, field('Versi minimal (versi game sekarang 5; isi 6 untuk memaksa update)', min),
       button('Simpan semua', async () => {
         const n = k => Number(inputs[k].value);
         await put('config/live', {

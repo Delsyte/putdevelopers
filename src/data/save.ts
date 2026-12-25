@@ -40,7 +40,7 @@ export interface SaveData {
   playerName: string;
   claimedMail: string[];
   missions: { date: string; progress: Record<string, number>; claimed: string[] };
-  settings: { music: boolean; sfx: boolean; haptic: boolean; notify: boolean; lang: 'id' | 'en' };
+  settings: { music: boolean; sfx: boolean; haptic: boolean; notify: boolean; animate: boolean; lang: 'id' | 'en' };
 }
 
 // Same key as version 1, so existing progress carries over.
@@ -55,7 +55,7 @@ const fresh = (): SaveData => ({
   seen: [], telemetry: null,
   skin: 'classic', fx: 'shards', skins: [], effects: [], refPending: '', refDone: false, refClaimed: [],
   adFreeUntil: 0, playerName: '', claimedMail: [], missions: { date: '', progress: {}, claimed: [] },
-  settings: { music: true, sfx: true, haptic: true, notify: true, lang: typeof navigator !== 'undefined' && navigator.language?.startsWith('id') ? 'id' : 'en' },
+  settings: { music: true, sfx: true, haptic: true, notify: true, animate: true, lang: typeof navigator !== 'undefined' && navigator.language?.startsWith('id') ? 'id' : 'en' },
 });
 
 /** Fills gaps and drops values of the wrong type. */

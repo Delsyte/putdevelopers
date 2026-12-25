@@ -87,6 +87,7 @@ const STRINGS: Record<string, [string, string]> = {
   haveCode: ['Punya kode dari teman?', 'Have a friend code?'], inviteWait: ['Kode tersimpan. Selesaikan level {l} untuk ambil hadiahnya.', 'Code saved. Finish level {l} to get your reward.'],
   inviteLate: ['Kode undangan hanya untuk pemain baru', 'Invite codes are for new players only'], friends: ['Teman yang bergabung: {n}', 'Friends joined: {n}'],
   doubled: ['Event koin 2x aktif!', 'Double coins event!'], doubleRule: ['Semua koin dari bermain, misi, dan bonus jadi dua kali lipat.', 'All coins from playing, missions and bonuses are doubled.'],
+  animate: ['Animasi latar', 'Animated scenery'],
   maintTitle: ['Sedang perbaikan', 'Maintenance'], maintText: ['Game sedang diperbaiki. Coba lagi sebentar lagi.', 'We are fixing things. Try again soon.'],
   updateTitle: ['Versi baru tersedia', 'Update required'], updateText: ['Perbarui game untuk lanjut bermain.', 'Update the game to keep playing.'], update: ['Perbarui', 'Update'],
   diagnostics: ['Laporan error', 'Error reports'], noErrors: ['Tidak ada error tercatat', 'No errors recorded'], restorePurchases: ['Pulihkan pembelian', 'Restore purchases'],

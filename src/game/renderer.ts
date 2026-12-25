@@ -27,16 +27,16 @@ export function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: 
   c.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2)));
 }
 
-export function drawBoard(c: CanvasRenderingContext2D, s: BoardState, l: Layout, time: number, glow?: Gate): void {
+export function drawBoard(c: CanvasRenderingContext2D, s: BoardState, l: Layout, time: number, glow?: Gate, tone?: [string, string]): void {
   const { cell, frame, x, y } = l, W = s.w * cell, H = s.h * cell;
   c.fillStyle = '#171238';
   roundRect(c, x - frame, y - frame + 6, W + frame * 2, H + frame * 2, frame); c.fill();
-  c.fillStyle = '#4a3f8f';
+  c.fillStyle = tone?.[0] ?? '#4a3f8f';
   roundRect(c, x - frame, y - frame, W + frame * 2, H + frame * 2, frame); c.fill();
-  c.fillStyle = '#241d52';
+  c.fillStyle = tone?.[1] ?? '#241d52';
   c.fillRect(x, y, W, H);
   for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) {
-    c.fillStyle = (i + j) % 2 ? '#2a2260' : '#2e266a';
+    c.fillStyle = tone ? ((i + j) % 2 ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.11)') : (i + j) % 2 ? '#2a2260' : '#2e266a';
     roundRect(c, x + i * cell + 1.5, y + j * cell + 1.5, cell - 3, cell - 3, cell * 0.14); c.fill();
     if (s.walls.has(j * s.w + i)) drawWall(c, x + i * cell, y + j * cell, cell);
   }

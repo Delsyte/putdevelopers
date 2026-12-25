@@ -3,7 +3,7 @@ import { execSync } from 'node:child_process';
 import { cpSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 
 // A partial upload gives a blank app, so fail early and say what is missing.
-const required = ['public/index.html', 'public/styles.css', 'public/icon.png', 'public/data/levels.json', 'src/main.ts', 'src/ads/AdManager.ts', 'src/ui/icons.ts', 'src/cloud/online.ts', 'src/cloud/rest.ts', 'src/screens/social.ts', 'public/admin/index.html', 'src/share.ts', 'src/data/skins.ts', 'src/game/skins.ts', 'src/game/effects.ts', 'public/fonts/Poppins-Bold.ttf'];
+const required = ['public/index.html', 'public/styles.css', 'public/icon.png', 'public/data/levels.json', 'src/main.ts', 'src/ads/AdManager.ts', 'src/ui/icons.ts', 'src/cloud/online.ts', 'src/cloud/rest.ts', 'src/screens/social.ts', 'public/admin/index.html', 'src/share.ts', 'src/game/themes.ts', 'src/game/scenery.ts', 'src/data/skins.ts', 'src/game/skins.ts', 'src/game/effects.ts', 'public/fonts/Poppins-Bold.ttf'];
 const missing = required.filter(f => !existsSync(f));
 if (missing.length) { console.error('Missing files:\n  ' + missing.join('\n  ')); process.exit(1); }
 
