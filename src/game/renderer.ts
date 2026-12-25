@@ -27,20 +27,28 @@ export function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: 
   c.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2)));
 }
 
-export function drawBoard(c: CanvasRenderingContext2D, s: BoardState, l: Layout, time: number, glow?: Gate, tone?: [string, string]): void {
+export function drawBoard(c: CanvasRenderingContext2D, s: BoardState, l: Layout, tone?: [string, string]): void {
   const { cell, frame, x, y } = l, W = s.w * cell, H = s.h * cell;
-  c.fillStyle = '#171238';
-  roundRect(c, x - frame, y - frame + 6, W + frame * 2, H + frame * 2, frame); c.fill();
-  c.fillStyle = tone?.[0] ?? '#4a3f8f';
-  roundRect(c, x - frame, y - frame, W + frame * 2, H + frame * 2, frame); c.fill();
+  const box = (grow: number, dy: number, color: string | CanvasGradient) => {
+    c.fillStyle = color;
+    roundRect(c, x - frame - grow, y - frame - grow + dy, W + (frame + grow) * 2, H + (frame + grow) * 2, frame + grow); c.fill();
+  };
+  box(5, 11, 'rgba(8,4,28,.18)'); box(2, 8, 'rgba(8,4,28,.3)');
+  box(0, 5, '#171238');
+  box(0, 0, tone?.[0] ?? '#4a3f8f');
+  const gloss = c.createLinearGradient(0, y - frame, 0, y + H + frame);
+  gloss.addColorStop(0, 'rgba(255,255,255,.26)'); gloss.addColorStop(0.3, 'rgba(255,255,255,.04)'); gloss.addColorStop(1, 'rgba(0,0,0,.24)');
+  box(0, 0, gloss);
+  c.fillStyle = 'rgba(8,4,28,.4)';
+  roundRect(c, x - 4, y - 4, W + 8, H + 8, cell * 0.16); c.fill();
   c.fillStyle = tone?.[1] ?? '#241d52';
-  c.fillRect(x, y, W, H);
+  roundRect(c, x - 1, y - 1, W + 2, H + 2, cell * 0.12); c.fill();
   for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) {
     c.fillStyle = tone ? ((i + j) % 2 ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.11)') : (i + j) % 2 ? '#2a2260' : '#2e266a';
     roundRect(c, x + i * cell + 1.5, y + j * cell + 1.5, cell - 3, cell - 3, cell * 0.14); c.fill();
     if (s.walls.has(j * s.w + i)) drawWall(c, x + i * cell, y + j * cell, cell);
   }
-  for (const g of s.gates) drawGate(c, s, l, g, time, g === glow);
+  for (const g of s.gates) drawGate(c, s, l, g);
 }
 
 function drawWall(c: CanvasRenderingContext2D, x: number, y: number, cell: number): void {
@@ -63,17 +71,23 @@ export function gateRect(s: BoardState, l: Layout, g: Gate): { x: number; y: num
   return { x: x + s.w * cell, y: y + along, w: t, h: length };
 }
 
-function drawGate(c: CanvasRenderingContext2D, s: BoardState, l: Layout, g: Gate, time: number, glow: boolean): void {
+function drawGate(c: CanvasRenderingContext2D, s: BoardState, l: Layout, g: Gate): void {
   const r = gateRect(s, l, g), [face, side, light] = PALETTE[g.color];
   const open = gateOpen(s, g), mx = r.x + r.w / 2, my = r.y + r.h / 2;
   c.save();
-  c.shadowColor = face;
-  c.shadowBlur = glow ? 24 + Math.sin(time * 8) * 10 : open ? 8 : 0;
+  if (open) {
+    c.globalAlpha = 0.3; c.fillStyle = face;
+    roundRect(c, r.x - 3, r.y - 3, r.w + 6, r.h + 6, l.frame * 0.55); c.fill();
+    c.globalAlpha = 1;
+  }
   c.fillStyle = side;
   roundRect(c, r.x, r.y, r.w, r.h, l.frame * 0.4); c.fill();
-  c.shadowBlur = 0;
   c.fillStyle = open ? face : '#55507a';
   roundRect(c, r.x + 2, r.y + 2, r.w - 4, r.h - 4, l.frame * 0.3); c.fill();
+  c.fillStyle = 'rgba(255,255,255,.3)';
+  if (r.w > r.h) roundRect(c, r.x + 5, r.y + 4, r.w - 10, r.h * 0.2, r.h * 0.1);
+  else roundRect(c, r.x + 4, r.y + 5, r.w * 0.2, r.h - 10, r.w * 0.1);
+  c.fill();
   if (!open) {
     c.save();
     roundRect(c, r.x + 2, r.y + 2, r.w - 4, r.h - 4, l.frame * 0.3); c.clip();
@@ -81,7 +95,7 @@ function drawGate(c: CanvasRenderingContext2D, s: BoardState, l: Layout, g: Gate
     for (let d = -r.h; d < r.w; d += 11) { c.beginPath(); c.moveTo(r.x + d, r.y + r.h); c.lineTo(r.x + d + r.h, r.y); c.stroke(); }
     c.restore();
   }
-  drawIcon(c, SYMBOL[g.color], mx, my, l.frame * 0.7, open ? light : face);
+  drawIcon(c, SYMBOL[g.color], mx, my, l.frame * 0.72, open ? '#fff' : face);
   if (g.shutter) {
     // Moves left before the shutter flips.
     const left = g.shutter - (s.moves % g.shutter);
@@ -110,22 +124,32 @@ function shape(c: CanvasRenderingContext2D, b: Block, ox: number, oy: number, ce
 export function drawBlock(c: CanvasRenderingContext2D, b: Block, px: number, py: number, cell: number, lifted = 0, highlight = false, skin = 'classic', time = 0): void {
   const [face, side, light] = PALETTE[b.color];
   const depth = cell * (0.1 + lifted * 0.06), inset = cell * 0.04;
-  c.save();
-  c.shadowColor = highlight ? '#fff' : 'rgba(0,0,0,.45)';
-  c.shadowBlur = highlight ? 22 : 6 + lifted * 14;
-  c.shadowOffsetY = highlight ? 0 : 3 + lifted * 6;
+  // Layered translucent shapes instead of canvas blur, which is very slow on phones.
+  const drop = 3 + lifted * 6;
+  c.fillStyle = 'rgba(8,4,28,.16)';
+  shape(c, b, px, py + drop + 2, cell, inset - 2.5); c.fill('nonzero');
+  c.fillStyle = 'rgba(8,4,28,.26)';
+  shape(c, b, px, py + drop, cell, inset - 0.5); c.fill('nonzero');
+  if (highlight) {
+    c.fillStyle = '#fff';
+    shape(c, b, px, py - depth, cell, inset - 3); c.fill('nonzero');
+    shape(c, b, px, py, cell, inset - 3); c.fill('nonzero');
+  }
   c.fillStyle = side;
   shape(c, b, px, py, cell, inset); c.fill('nonzero');
-  c.restore();
-  c.fillStyle = face;
+  c.fillStyle = light;
   shape(c, b, px, py - depth, cell, inset); c.fill('nonzero');
+  c.fillStyle = face;
+  shape(c, b, px, py - depth + 1.6, cell, inset + 0.8); c.fill('nonzero');
   const paint = PAINT[skin];
-  if (paint) {
-    c.save();
-    shape(c, b, px, py - depth, cell, inset); c.clip('nonzero');
-    b.cells.forEach(([i, j]) => paint(c, px + i * cell, py + j * cell - depth, cell, time, i * 3 + j * 7 + b.color.length, face));
-    c.restore();
-  }
+  const rows = Math.max(...b.cells.map(k => k[1])) + 1;
+  c.save();
+  shape(c, b, px, py - depth + 1.6, cell, inset + 0.8); c.clip('nonzero');
+  if (paint) b.cells.forEach(([i, j]) => paint(c, px + i * cell, py + j * cell - depth, cell, time, i * 3 + j * 7 + b.color.length, face));
+  const shade = c.createLinearGradient(0, py - depth, 0, py + rows * cell - depth);
+  shade.addColorStop(0, 'rgba(255,255,255,.2)'); shade.addColorStop(0.5, 'rgba(255,255,255,0)'); shade.addColorStop(1, 'rgba(0,0,0,.16)');
+  c.fillStyle = shade; c.fillRect(px, py - depth, cell * 8, rows * cell + 2);
+  c.restore();
   for (const [i, j] of b.cells) {
     const x = px + i * cell, y = py + j * cell - depth;
     c.fillStyle = light;
@@ -170,4 +194,11 @@ export function drawBlock(c: CanvasRenderingContext2D, b: Block, px: number, py:
       c.fillText(badge.text, x, y + r * 0.56);
     }
   });
+}
+
+/** Pulsing ring around the gate a hint points at; drawn live over the cached board. */
+export function drawGateGlow(c: CanvasRenderingContext2D, s: BoardState, l: Layout, g: Gate, time: number): void {
+  const r = gateRect(s, l, g), grow = 4 + Math.sin(time * 8) * 2;
+  c.strokeStyle = '#fff'; c.lineWidth = 3;
+  roundRect(c, r.x - grow, r.y - grow, r.w + grow * 2, r.h + grow * 2, l.frame * 0.6); c.stroke();
 }

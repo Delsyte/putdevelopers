@@ -57,7 +57,7 @@ export function stepParticles(c: CanvasRenderingContext2D, list: Particle[], dt:
       case 'flames': c.globalCompositeOperation = 'lighter'; c.beginPath(); c.arc(0, 0, s * Math.min(1, p.life * 2), 0, 7); c.fill(); break;
       case 'petals': c.rotate(p.spin * 0.5); c.beginPath(); c.ellipse(0, 0, s, s * 0.55, 0, 0, 7); c.fill(); break;
       case 'lightning':
-        c.rotate(Math.atan2(p.vy, p.vx)); c.lineWidth = 3; c.shadowColor = p.color; c.shadowBlur = 10;
+        c.rotate(Math.atan2(p.vy, p.vx)); c.lineWidth = 3;
         c.beginPath(); c.moveTo(-s, 0); c.lineTo(-s * 0.3, -s * 0.45); c.lineTo(s * 0.2, s * 0.3); c.lineTo(s, 0); c.stroke(); break;
       case 'stars': c.rotate(p.spin * 0.4); drawIcon(c, 'star', 0, 0, s * 1.6, p.color); break;
       case 'hearts': drawIcon(c, 'heart', 0, 0, s * 1.5, p.color); break;

@@ -31,13 +31,15 @@ register('play', (root, route) => {
   const timeouts: number[] = [];
   const later = (ms: number, fn: () => void) => timeouts.push(window.setTimeout(() => { if (alive) fn(); }, ms));
 
-  const title = h('h2'), clock = h('div', { class: 'clock' }), sub = h('div', { class: 'sub' });
+  const title = h('h2'), caption = h('small', { class: 'caption' }), clock = h('div', { class: 'clock' }), sub = h('div', { class: 'sub' });
+  const fill = h('b'), left = h('div', { class: 'left' });
+  const meter = h('div', { class: 'meter' }, fill, h('i', { style: 'left:25%' }), h('i', { style: 'left:50%' }));
   const banner = h('div', { class: 'prompt hidden' });
   const canvas = h('canvas', { class: 'board' });
   const tools = h('div', { class: 'tools' });
   root.append(
-    h('header', { class: 'bar' }, h('button', { class: 'icon', 'aria-label': 'Pause', onclick: () => pause() }, icon('pause')), title, coinPill()),
-    h('div', { class: 'hud' }, clock, sub), banner, h('div', { class: 'stage' }, canvas), tools);
+    h('header', { class: 'bar' }, h('button', { class: 'icon', 'aria-label': 'Pause', onclick: () => pause() }, icon('pause')), h('div', { class: 'heading' }, title, caption), coinPill()),
+    h('div', { class: 'hud' }, clock, h('div', { class: 'middle' }, sub, meter), left), banner, h('div', { class: 'stage' }, canvas), tools);
 
   const view = new BoardView(canvas, session, {
     exit: (e: Exit) => {
@@ -62,6 +64,7 @@ register('play', (root, route) => {
   if (mode === 'adventure') {
     const theme = themeFor(level);
     view.tone = theme.board;
+    caption.textContent = theme.name[save.settings.lang === 'id' ? 0 : 1];
     const scene = h('canvas', { class: 'scenery', 'aria-hidden': 'true' });
     root.prepend(scene);
     stopScenery = mountScenery(scene, theme);
@@ -69,21 +72,33 @@ register('play', (root, route) => {
   }
   view.tutorial = mode === 'adventure' && level <= 5 && !save.tutorialSeen.includes(level);
 
+  /** Writes to the page only when something visible changes; layout work every frame causes stutter. */
+  let shownHud = '';
   function updateHud(): void {
+    const seconds = Math.ceil(session.timeLeft);
+    const ratio = session.timed ? session.timeLeft / session.timeLimit : 0;
+    const state = [seconds, Math.round(ratio * 200), session.stars, session.score, session.movesLeft, session.freeMoves,
+      session.frozen > 0, session.started, session.state.blocks.length, session.boards].join();
+    if (state === shownHud) return;
+    shownHud = state;
     title.textContent = mode === 'adventure' ? t('level', { n: level }) : mode === 'daily' ? t('daily') : t('board', { n: session.boards });
+    left.replaceChildren(h('b', { text: String(session.state.blocks.length) }), h('small', { text: t('blocksLeft') }));
+    clock.classList.toggle('frozen', session.frozen > 0);
+    delete clock.dataset.label;
+    meter.classList.toggle('hidden', !session.timed);
     if (session.timed) {
-      const s = Math.ceil(session.timeLeft);
-      clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-      clock.classList.toggle('urgent', s <= 10 && session.started && session.frozen === 0);
-      clock.classList.toggle('frozen', session.frozen > 0);
+      clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+      clock.classList.toggle('urgent', seconds <= 10 && session.started && session.frozen === 0);
+      fill.style.transform = `scaleX(${ratio})`;
+      meter.dataset.stars = String(session.stars);
       if (sub.dataset.v !== 's' + session.stars) {
         sub.dataset.v = 's' + session.stars;
         sub.innerHTML = [1, 2, 3].map(i => `<span class="${i <= session.stars ? 'on' : ''}">${svg('star')}</span>`).join('');
       }
     } else {
-      clock.textContent = `${t('score')} ${session.score}`;
-      const m = `${t('moves')} ${session.movesLeft}${session.freeMoves ? ` (+${session.freeMoves})` : ''}`;
-      if (sub.textContent !== m) sub.textContent = m;
+      clock.textContent = String(session.movesLeft);
+      clock.dataset.label = t('moves');
+      sub.textContent = `${t('score')} ${session.score}` + (session.freeMoves ? ` · +${session.freeMoves} ${t('moves')}` : '');
       clock.classList.toggle('urgent', session.movesLeft <= 5);
     }
   }
@@ -119,12 +134,13 @@ register('play', (root, route) => {
   // ----- boosters -----
   let armed: Booster | null = null;
   function renderTools(): void {
+    const tool = (kind: string, name: string, image: IconName, badge: HTMLElement, onclick: () => void) =>
+      h('button', { class: 'tool t-' + kind, 'aria-label': name, onclick }, h('span', {}, icon(image)), h('em', { text: name }), badge);
     tools.replaceChildren(
-      ...BOOSTERS.map(b => h('button', { class: 'tool', 'aria-label': t(b), onclick: () => pickBooster(b) },
-        h('span', {}, icon(BOOSTER_ICON[b])),
-        save.inventory[b] ? h('small', { class: 'count', text: '×' + save.inventory[b] }) : h('small', { class: 'price' }, ...coinAmount(ECONOMY.prices[b])))),
-      h('button', { class: 'tool', 'aria-label': t('hint'), onclick: hint }, h('span', {}, icon('bulb')),
-        h('small', { class: 'price' }, ...coinAmount(ECONOMY.prices.hint))));
+      ...BOOSTERS.map(b => tool(b, t(b), BOOSTER_ICON[b],
+        save.inventory[b] ? h('small', { class: 'count', text: '×' + save.inventory[b] }) : h('small', { class: 'price' }, ...coinAmount(ECONOMY.prices[b])),
+        () => pickBooster(b))),
+      tool('hint', t('hint'), 'bulb', h('small', { class: 'price' }, ...coinAmount(ECONOMY.prices.hint)), hint));
   }
 
   function disarm(): void { armed = null; view.targeting = false; prompt(''); }

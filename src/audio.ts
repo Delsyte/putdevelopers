@@ -3,72 +3,20 @@
  * Nothing is synthesised while the game runs, so weak phones do not crackle.
  */
 import { save } from './data/save.js';
+import { loadSong, type Song } from './media.js';
+import { PACKS, renderPack } from './packs.js';
+import { air, finish, hz, make, RATE, tone, type Partial_ } from './synth.js';
+import { renderTrack, TRACKS } from './tracks.js';
 
-const RATE = 32000;
 export type Sfx = 'tap' | 'pick' | 'tick' | 'exit' | 'coin' | 'win' | 'lose' | 'boost' | 'buy' | 'deny' | 'unlock' | 'boom' | 'star';
 
-const hz = (semi: number) => 440 * 2 ** (semi / 12);
-let seed = 7;
-const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
-
-interface Tone { f: number; at?: number; dur: number; vol: number; to?: number; attack?: number; partials?: [number, number, number][]; }
-
-/** Adds a tone. `partials` = [frequency ratio, level, decay speed]. `wrap` folds tails back for loops. */
-function tone(buf: Float32Array, t: Tone, wrap = false): void {
-  const start = Math.round((t.at ?? 0) * RATE), len = Math.round(t.dur * RATE);
-  const attack = Math.max(0.004, t.attack ?? 0.006) * RATE, release = Math.min(len / 3, 0.03 * RATE);
-  for (const [ratio, level, decay] of t.partials ?? [[1, 1, 4]]) {
-    let phase = 0;
-    for (let i = 0; i < len; i++) {
-      let j = start + i;
-      if (j >= buf.length) { if (!wrap) break; j -= buf.length; }
-      const k = i / len;
-      const f = t.to ? t.f * (t.to / t.f) ** k : t.f;
-      phase += (2 * Math.PI * f * ratio) / RATE;
-      const env = Math.min(1, i / attack) * Math.exp(-decay * k) * Math.min(1, (len - i) / release);
-      buf[j]! += Math.sin(phase) * env * level * t.vol;
-    }
-  }
-}
-
-/** Filtered noise sweep for whooshes and clicks. */
-function air(buf: Float32Array, at: number, dur: number, from: number, to: number, vol: number): void {
-  const start = Math.round(at * RATE), len = Math.round(dur * RATE);
-  let low = 0, band = 0;
-  for (let i = 0; i < len && start + i < buf.length; i++) {
-    const k = i / len, f = 2 * Math.sin((Math.PI * Math.min(from * (to / from) ** k, RATE / 7)) / RATE);
-    low += f * band;
-    band += f * (rnd() - low - 0.8 * band);
-    buf[start + i]! += band * vol * Math.sin(Math.PI * k) ** 1.5;
-  }
-}
-
-const bell: [number, number, number][] = [[1, 1, 4], [2, 0.32, 7], [3, 0.12, 10]];
-const soft: [number, number, number][] = [[1, 1, 3], [2, 0.15, 5]];
-const wood: [number, number, number][] = [[1, 1, 6], [2.76, 0.25, 14]];
-
-/** Gentle echo, then a peak limit so nothing ever clips. */
-function finish(buf: Float32Array, peak: number, echo = 0.18, wrap = false): Float32Array {
-  const dry = buf.slice();
-  for (const [sec, gain] of [[0.061, 1], [0.097, 0.7], [0.143, 0.5]] as const) {
-    const d = Math.round(sec * RATE);
-    for (let i = 0; i < buf.length; i++) {
-      const j = i - d;
-      if (j >= 0) buf[i]! += dry[j]! * echo * gain;
-      else if (wrap) buf[i]! += dry[j + buf.length]! * echo * gain;
-    }
-  }
-  let max = 0;
-  for (const v of buf) max = Math.max(max, Math.abs(v));
-  const k = max > 0 ? peak / max : 1;
-  for (let i = 0; i < buf.length; i++) buf[i]! *= k;
-  return buf;
-}
-
-const make = (sec: number) => new Float32Array(Math.round(sec * RATE));
+const bell: Partial_[] = [[1, 1, 4], [2, 0.32, 7], [3, 0.12, 10]];
+const soft: Partial_[] = [[1, 1, 3], [2, 0.15, 5]];
+const wood: Partial_[] = [[1, 1, 6], [2.76, 0.25, 14]];
 
 /** Exported for the test suite. */
-export function render(name: Sfx, level = 0): Float32Array {
+export function render(name: Sfx, level = 0, pack = 'default'): Float32Array {
+  if (PACKS[pack]) return renderPack(pack, name, level);
   const run = (sec: number, peak: number, build: (b: Float32Array) => void, echo?: number) => { const b = make(sec); build(b); return finish(b, peak, echo); };
   switch (name) {
     case 'tap': return run(0.12, 0.22, b => tone(b, { f: 620, to: 500, dur: 0.07, vol: 1, partials: wood }), 0);
@@ -127,18 +75,22 @@ function ac(): AudioContext {
   return ctx;
 }
 
-function buffer(key: string, make: () => Float32Array): AudioBuffer {
-  let b = cache.get(key);
-  if (!b) {
-    const data = make();
-    b = ac().createBuffer(1, data.length, RATE);
-    b.getChannelData(0).set(data);
-    cache.set(key, b);
-  }
+function toBuffer(data: Float32Array): AudioBuffer {
+  const b = ac().createBuffer(1, data.length, RATE);
+  b.getChannelData(0).set(data);
   return b;
 }
 
-export function sfx(name: Sfx, level = 0): void {
+function buffer(key: string, make: () => Float32Array): AudioBuffer {
+  let b = cache.get(key);
+  if (!b) cache.set(key, (b = toBuffer(make())));
+  return b;
+}
+
+/** The sound pack in use; custom ones need the studio to be unlocked. */
+const activePack = () => (save.studio && PACKS[save.pack] ? save.pack : 'default');
+
+export function sfx(name: Sfx, level = 0, pack = activePack()): void {
   if (!save.settings.sfx || muted) return;
   if (name === 'tick') {
     const now = Date.now();
@@ -147,33 +99,87 @@ export function sfx(name: Sfx, level = 0): void {
   }
   const source = ac().createBufferSource();
   const lv = name === 'exit' || name === 'star' ? Math.min(level, 6) : 0;
-  source.buffer = buffer(name + lv, () => render(name, lv));
+  source.buffer = buffer(pack + name + lv, () => render(name, lv, pack));
   source.connect(sfxGain);
   source.start();
 }
 
+// ----- music: built-in loops, or the player's own song -----
+let playing = '';
+let song: Song | undefined;
+let player: HTMLAudioElement | null = null;
+/** A few seconds of another track, so it can be heard before choosing. */
+let audition: { id: string; timer: number } | null = null;
+
+function wanted(): string {
+  if (audition) return audition.id;
+  if (!save.settings.music) return '';
+  if (!save.studio) return 'default';
+  if (save.track === 'phone') return song ? 'phone' : 'default';
+  return TRACKS[save.track] ? save.track : 'default';
+}
+
+function stopMusic(): void {
+  music?.stop(); music = null;
+  player?.pause();
+  playing = '';
+}
+
 export function syncMusic(): void {
-  const want = save.settings.music && !muted && !!ctx;
-  if (want && !music) {
-    music = ac().createBufferSource();
-    music.buffer = buffer('music', renderMusic);
-    music.loop = true;
-    music.connect(musicGain);
-    music.start();
+  const want = muted || !ctx ? '' : wanted();
+  if (want === playing) return;
+  stopMusic();
+  if (!want) return;
+  playing = want;
+  if (want === 'phone') {
+    if (!player) { player = new Audio(URL.createObjectURL(song!.blob)); player.loop = true; player.volume = 0.6; }
+    // If the phone refuses (no tap yet, or a broken file), the next tap tries again.
+    player.play().catch(() => { playing = ''; });
+    return;
   }
-  if (!want && music) { music.stop(); music = null; }
+  music = ac().createBufferSource();
+  // Only the current loop is kept in memory.
+  for (const key of cache.keys()) if (key.startsWith('music:') && key !== 'music:' + want) cache.delete(key);
+  music.buffer = buffer('music:' + want, () => (want === 'default' ? renderMusic() : renderTrack(want)));
+  music.loop = true;
+  music.connect(musicGain);
+  music.start();
+}
+
+export function preview(id: string | null, done?: () => void): void {
+  if (audition) clearTimeout(audition.timer);
+  audition = null;
+  if (id) {
+    void ac().resume();
+    audition = { id, timer: window.setTimeout(() => { audition = null; syncMusic(); done?.(); }, 9000) };
+  }
+  syncMusic();
+}
+
+export const songName = () => song?.name ?? '';
+
+/** Reads the saved song (at start-up, or after a new one is picked). */
+export async function reloadSong(): Promise<string> {
+  song = await loadSong();
+  if (playing === 'phone') stopMusic();
+  if (player) { URL.revokeObjectURL(player.src); player = null; }
+  syncMusic();
+  return song?.name ?? '';
 }
 
 /** Browsers only allow audio after a gesture. Common sounds are rendered ahead of time. */
 export function unlockAudio(): void {
   void ac().resume();
   syncMusic();
-  setTimeout(() => (['tap', 'pick', 'tick', 'exit', 'coin', 'buy'] as Sfx[]).forEach(n => buffer(n + 0, () => render(n))), 200);
+  const pack = activePack();
+  setTimeout(() => (['tap', 'pick', 'tick', 'exit', 'coin', 'buy'] as Sfx[]).forEach(n => buffer(pack + n + 0, () => render(n, 0, pack))), 200);
 }
 
 export function setMuted(m: boolean): void {
   muted = m;
   if (ctx) void (m ? ctx.suspend() : ctx.resume());
+  if (m) player?.pause();
+  if (playing === 'phone') playing = '';
   syncMusic();
 }
 

@@ -9,11 +9,11 @@ export function mountScenery(canvas: HTMLCanvasElement, theme: Theme): () => voi
   let raf = 0, last = 0, key = '';
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
-    // 30 fps is plenty for scenery and saves battery.
-    if (key && now - last < 32) return;
+    // Scenery drifts slowly, so a low frame rate keeps the phone free for the board.
+    if (key && now - last < 80) return;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    const dpr = Math.min(1.25, window.devicePixelRatio || 1);
     const s = Math.max(w / 390, h / 800);
     const place = (x: CanvasRenderingContext2D) => x.setTransform(dpr * s, 0, 0, dpr * s, dpr * (w - 390 * s) / 2, dpr * (h - 800 * s));
     if (key !== `${w}x${h}`) {

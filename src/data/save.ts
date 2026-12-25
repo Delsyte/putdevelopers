@@ -32,6 +32,10 @@ export interface SaveData {
   skin: string;
   fx: string;
   skins: string[];
+  /** "Open custom music" bought; then a track and a sound pack can be chosen. */
+  studio: boolean;
+  track: string;
+  pack: string;
   effects: string[];
   /** Invite code typed by a new player, sent once level 5 is done. */
   refPending: string;
@@ -53,7 +57,7 @@ const fresh = (): SaveData => ({
   totalBlocks: 0, coinsEarned: 0, streak: 0, lastLogin: '', ads: { date: '', count: 0 },
   dailyDone: '', dailiesWon: 0, removeAds: false, starterBought: false, achievements: [], tutorialSeen: [],
   seen: [], telemetry: null,
-  skin: 'classic', fx: 'shards', skins: [], effects: [], refPending: '', refDone: false, refClaimed: [],
+  skin: 'classic', fx: 'shards', skins: [], effects: [], studio: false, track: 'default', pack: 'default', refPending: '', refDone: false, refClaimed: [],
   adFreeUntil: 0, playerName: '', claimedMail: [], missions: { date: '', progress: {}, claimed: [] },
   settings: { music: true, sfx: true, haptic: true, notify: true, animate: true, lang: typeof navigator !== 'undefined' && navigator.language?.startsWith('id') ? 'id' : 'en' },
 });

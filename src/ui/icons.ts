@@ -4,6 +4,7 @@ interface Icon { d: string; stroke?: number; color?: string; }
 const circle = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
 
 export const ICONS = {
+  note: { d: 'M9 3l11-2v15a3.500 3 0 1 1-2.500-2.900V6L11.500 7.100V19a3.500 3 0 1 1-2.500-2.900Z' },
   coin: { d: circle(12, 12, 10), color: '#ffc93c' },
   star: { d: 'M12 2l3 6.3 6.9 1-5 4.8 1.200 6.900L12 17.7 5.9 21l1.2-6.9-5-4.8 6.9-1Z' },
   map: { d: 'M2 6l6-3 8 3 6-3v15l-6 3-8-3-6 3ZM9 5.500v11l6 2.200v-11Z' },

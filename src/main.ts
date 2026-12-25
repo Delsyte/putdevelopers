@@ -1,5 +1,5 @@
 import { AdManager } from './ads/AdManager.js';
-import { setMuted, unlockAudio } from './audio.js';
+import { reloadSong, setMuted, unlockAudio } from './audio.js';
 import { loadLevels } from './data/levels.js';
 import { startTelemetry } from './telemetry.js';
 import './screens/home.js';
@@ -7,6 +7,7 @@ import './screens/levels.js';
 import './screens/meta.js';
 import './screens/play.js';
 import './screens/social.js';
+import './screens/studio.js';
 import { loadLive } from './cloud/online.js';
 import { initCloud } from './cloud/rest.js';
 import { back, go } from './ui/app.js';
@@ -15,6 +16,7 @@ import { startBackground } from './ui/background.js';
 async function boot(): Promise<void> {
   const shown = Date.now();
   startTelemetry();
+  void reloadSong();
   startBackground(document.getElementById('bg') as HTMLCanvasElement);
   await Promise.all([loadLevels(), initCloud()]);
   await Promise.race([loadLive(), new Promise(r => setTimeout(r, 2500))]);

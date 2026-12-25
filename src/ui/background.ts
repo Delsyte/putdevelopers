@@ -9,12 +9,15 @@ export function startBackground(canvas: HTMLCanvasElement): void {
     x: Math.random(), y: Math.random(), size: i < 12 ? 24 + Math.random() * 44 : 2 + Math.random() * 3,
     speed: 0.008 + Math.random() * 0.022, spin: (Math.random() - 0.5) * 0.4, angle: Math.random() * 6, color: colors[i % 6]!,
   }));
-  let last = 0;
+  let last = 0, cleared = false;
   const frame = (now: number) => {
     requestAnimationFrame(frame);
     if (now - last < 33) return; // 30 fps is plenty for ambience
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    // Hidden during play: the board needs the whole frame budget.
+    if (document.querySelector('.screen-play')) { if (!cleared) { c.clearRect(0, 0, canvas.width, canvas.height); cleared = true; } return; }
+    cleared = false;
     const W = innerWidth, H = innerHeight;
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
     c.clearRect(0, 0, W, H);

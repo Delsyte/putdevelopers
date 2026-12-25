@@ -90,9 +90,10 @@ export const PAINT: Record<string, Painter> = {
   neon(c, x, y, s, t, n, face) {
     c.fillStyle = 'rgba(8,4,30,.72)'; c.fillRect(x, y, s, s);
     const glow = 0.65 + Math.sin(t * 3 + n) * 0.35;
-    c.save(); c.shadowColor = c.strokeStyle = face;
-    c.shadowBlur = s * 0.3 * glow; c.lineWidth = s * 0.075;
-    c.beginPath(); c.roundRect(x + s * 0.17, y + s * 0.17, s * 0.66, s * 0.66, s * 0.14); c.stroke(); c.restore();
+    c.save(); c.strokeStyle = face;
+    c.beginPath(); c.roundRect(x + s * 0.17, y + s * 0.17, s * 0.66, s * 0.66, s * 0.14);
+    c.globalAlpha = 0.35 * glow; c.lineWidth = s * 0.19; c.stroke();
+    c.globalAlpha = 1; c.lineWidth = s * 0.075; c.stroke(); c.restore();
   },
   crystal(c, x, y, s, t, n) {
     const m = x + s * 0.5, k = y + s * 0.5;

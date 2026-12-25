@@ -66,6 +66,7 @@ register('shop', root => {
   } else if (tab === 'skins' || tab === 'effects') {
     stop = cosmetics(body, tab === 'skins' ? 'skin' : 'fx');
   } else {
+    body.append(row('note', t('studio'), t('studioDesc'), h('button', { class: 'btn small gold', text: t('open'), onclick: () => go({ name: 'studio' }) })));
     body.append(row('coin', t('freeCoins'), `${ECONOMY.rewardedCoins[0]}–${ECONOMY.rewardedCoins[1]} · ${t('leftToday', { n: left })}`,
       adButton(!left, () => void watch(() => {
         const [lo, hi] = ECONOMY.rewardedCoins;
@@ -201,6 +202,7 @@ register('settings', root => {
 
   root.append(header(t('settings')), h('div', { class: 'scroll' },
     h('h3', { class: 'chapter', text: t('audio') }),
+    item(t('studio'), () => go({ name: 'studio' }), save.studio ? '' : t('locked')),
     toggle(t('music'), 'music'), toggle(t('sfx'), 'sfx'), toggle(t('haptic'), 'haptic'), toggle(t('notify'), 'notify'), toggle(t('animate'), 'animate'),
     ...account(),
     h('h3', { class: 'chapter', text: t('general') }),

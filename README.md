@@ -111,3 +111,8 @@ Koin, progres, kode cadangan, dan batas iklan harian bisa dimanipulasi pemain ka
 ## Versi 5
 - 20 tema bergambar untuk mode Petualangan, ganti tiap 20 level (`src/game/themes.ts`).
 - Pengaturan > Animasi latar. Aturan database tidak berubah.
+
+## Versi 6
+- Gameplay jauh lebih ringan: papan dan balok digambar sekali lalu dipakai ulang, animasi latar diperlambat saat main.
+- Tampilan main baru: bar waktu dengan batas bintang, sisa balok, dan tombol booster berlabel.
+- Studio Musik (Pengaturan atau Toko > Spesial), dibuka 10.000 koin: 5 lagu, 4 paket suara, dan lagu dari HP (disimpan hanya di HP).
