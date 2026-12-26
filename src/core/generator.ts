@@ -1,5 +1,6 @@
 import { canExitVia, cloneState, exitAt, fits, occupancy, reachable, size } from './board.js';
 import { Rng } from './rng.js';
+import { gateGap, gateLine, outlineRuns, type Outline } from './shapes.js';
 import { solve, type Solution } from './solver.js';
 import type { Block, BoardState, Cell, ColorId, Feature, Gate, Side } from './types.js';
 
@@ -21,29 +22,27 @@ export interface GenOptions {
   colors: number;
   /** How many of each obstacle to aim for. */
   features: Partial<Record<Feature, number>>;
+  /** Board outline; a plain w×h rectangle when left out. */
+  outline?: Outline;
   /** Effort spent jamming the board (harder puzzles). */
   jam: number;
 }
 
-function makeGates(o: GenOptions, rng: Rng): Gate[] {
-  const colors = rng.shuffle([...COLORS]).slice(0, o.colors);
-  const sides = rng.shuffle(['top', 'bottom', 'left', 'right'] as Side[]);
-  const used: Record<Side, boolean[]> = {
-    top: Array(o.w).fill(false), bottom: Array(o.w).fill(false), left: Array(o.h).fill(false), right: Array(o.h).fill(false),
-  };
+/** Doors on the outline, spread over the four sides and always visibly apart. */
+function makeGates(s: BoardState, colorCount: number, rng: Rng): Gate[] {
+  const colors = rng.shuffle([...COLORS]).slice(0, colorCount);
+  const runs = outlineRuns(s.w, s.h, s.holes ?? new Set());
   const gates: Gate[] = [];
-  colors.forEach((color, i) => {
-    for (let attempt = 0; attempt < 60; attempt++) {
-      const side = sides[(i + Math.floor(attempt / 10)) % 4]!;
-      const span = used[side].length;
-      const len = attempt > 30 ? 2 : 2 + rng.int(2);
-      const at = rng.int(span - len + 1);
-      if (used[side].slice(at, at + len).some(Boolean)) continue;
-      used[side].fill(true, at, at + len);
-      gates.push({ side, at, len, color });
-      return;
+  for (const color of colors) {
+    const options: Gate[] = [];
+    for (const r of runs) for (const len of [2, 3]) for (let at = r.from; at + len <= r.from + r.len; at++) {
+      const g: Gate = { side: r.side, at, len, color, line: r.line };
+      if (gates.every(o => gateGap(s, o, g) >= 0.7)) options.push(g);
     }
-  });
+    if (!options.length) break;
+    const least = Math.min(...options.map(o => gates.filter(g => g.side === o.side).length));
+    gates.push(rng.pick(options.filter(o => gates.filter(g => g.side === o.side).length === least)));
+  }
   return gates;
 }
 
@@ -56,8 +55,9 @@ function fitsGate(cells: Cell[], g: Gate): boolean {
 function doorway(s: BoardState, b: Block, g: Gate, occ: boolean[]): Cell | undefined {
   const { w, h } = size(b);
   for (let i = 0; i + (g.side === 'left' || g.side === 'right' ? h : w) <= g.len; i++) {
-    const x = g.side === 'left' ? 0 : g.side === 'right' ? s.w - w : g.at + i;
-    const y = g.side === 'top' ? 0 : g.side === 'bottom' ? s.h - h : g.at + i;
+    const line = gateLine(s, g);
+    const x = g.side === 'left' ? line : g.side === 'right' ? line - w : g.at + i;
+    const y = g.side === 'top' ? line : g.side === 'bottom' ? line - h : g.at + i;
     if (fits(s, b, x, y, occ) && canExitVia(s, b, g, x, y, occ)) return [x, y];
   }
   return undefined;
@@ -84,8 +84,15 @@ function freedom(s: BoardState): number {
 export function generate(o: GenOptions, seed: number): BoardState {
   const rng = new Rng(seed);
   const f = o.features;
-  const s: BoardState = { w: o.w, h: o.h, walls: new Set(), blocks: [], gates: makeGates(o, rng), moves: 0 };
-  for (let i = 0; i < (f.walls ?? 0); i++) s.walls.add((1 + rng.int(o.h - 2)) * o.w + 1 + rng.int(o.w - 2));
+  const outline = o.outline ?? { w: o.w, h: o.h, holes: [] };
+  const s: BoardState = { w: outline.w, h: outline.h, walls: new Set(), holes: new Set(outline.holes), blocks: [], gates: [], moves: 0 };
+  s.gates = makeGates(s, o.colors, rng);
+  // Walls only where the board surrounds them, so they never cut a shape in two.
+  const open = (i: number, j: number) => i >= 0 && j >= 0 && i < s.w && j < s.h && !s.holes!.has(j * s.w + i);
+  for (let i = 0, placed = 0; i < 40 && placed < (f.walls ?? 0); i++) {
+    const x = 1 + rng.int(s.w - 2), y = 1 + rng.int(s.h - 2);
+    if ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => open(x + dx!, y + dy!))) { s.walls.add(y * s.w + x); placed++; }
+  }
 
   for (let attempt = 0; attempt < o.blocks * 30 && s.blocks.length < o.blocks; attempt++) {
     const count = (g: Gate) => s.blocks.filter(b => b.color === g.color).length;

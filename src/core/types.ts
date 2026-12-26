@@ -28,6 +28,8 @@ export interface Block {
 
 export interface Gate {
   side: Side; at: number; len: number; color: ColorId;
+  /** Grid line of the door; left out when it sits on the outer edge of the rectangle. */
+  line?: number;
   /** Opens and closes every this many moves. */
   shutter?: number;
 }
@@ -36,6 +38,8 @@ export interface BoardState {
   w: number;
   h: number;
   walls: Set<number>;
+  /** Cells outside the board outline. */
+  holes?: Set<number>;
   blocks: Block[];
   gates: Gate[];
   /** Completed moves; drives shutter gates. */
@@ -48,6 +52,7 @@ export interface LevelData {
   w: number;
   h: number;
   walls: number[];
+  holes?: number[];
   blocks: Block[];
   gates: Gate[];
 }

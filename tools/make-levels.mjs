@@ -20,7 +20,7 @@ const tutorials = [
   level(4, 6, 6, [block('a', 'green', 3, 2, V2, { axis: 'h' }), block('b', 'yellow', 1, 4, H2, { axis: 'v' })],
     [gate('left', 2, 2, 'green'), gate('top', 1, 2, 'yellow')], [5, 30]),
   level(5, 6, 6, [block('a', 'purple', 2, 2, SQ, { ice: 2 }), block('b', 'red', 0, 4, H3), block('c', 'cyan', 4, 0, V2)],
-    [gate('top', 2, 2, 'purple'), gate('right', 3, 3, 'red'), gate('bottom', 3, 3, 'cyan')], [0, 35]),
+    [gate('top', 2, 2, 'purple'), gate('right', 3, 3, 'red'), gate('bottom', 2, 3, 'cyan')], [0, 35]),
 ];
 
 const levels = [];

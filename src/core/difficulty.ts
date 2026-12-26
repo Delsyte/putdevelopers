@@ -1,6 +1,7 @@
 /** How the game gets harder with the level number. There is no last level. */
 import { build, type Built, type GenOptions } from './generator.js';
 import { Rng } from './rng.js';
+import { outlineFor } from './shapes.js';
 import type { Feature } from './types.js';
 
 /** Level at which each obstacle first appears. */
@@ -21,10 +22,13 @@ export function optionsFor(level: number): GenOptions {
   }
   // Waiting for a shutter would burn bomb moves, so never both on one board.
   if (features.bomb && features.shutter) delete features.shutter;
+  const w = n < 14 ? 6 : n < 40 ? 7 : MAX_W;
+  const h = n < 9 ? 7 : n < 22 ? 8 : n < 40 ? 9 : n < 70 ? 10 : MAX_H;
+  const outline = outlineFor(n, w, h, n < 40 ? 0 : n < 70 ? 9 : MAX_H);
+  const area = outline.w * outline.h - outline.holes.length;
   return {
-    w: n < 14 ? 6 : n < 40 ? 7 : MAX_W,
-    h: n < 9 ? 7 : n < 22 ? 8 : n < 40 ? 9 : n < 70 ? 10 : MAX_H,
-    blocks: Math.min(19, 6 + Math.floor(n / 4.5)),
+    w, h, outline,
+    blocks: Math.min(19, 6 + Math.floor(n / 4.5), Math.floor(area / 4.2)),
     colors: Math.min(8, 4 + Math.floor(n / 14)),
     features,
     jam: Math.min(220, 30 + n * 5),

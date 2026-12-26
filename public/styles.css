@@ -329,3 +329,9 @@ textarea { width: 100%; border-radius: 12px; border: 0; padding: 10px; font: 12p
 .choice .row-text b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .choice .row-text small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .screen-play .clock[data-label]::after { content: attr(data-label); display: block; font-size: 10px; line-height: 1; opacity: .75; text-transform: uppercase; }
+
+/* v7.2: six tools fit on a phone */
+.screen-play .tools { grid-template-columns: repeat(6, 1fr); gap: 2px; padding-left: 4px; padding-right: 4px; }
+.screen-play .tool > span { width: 42px; height: 42px; }
+.screen-play .tool.t-undo > span { background: linear-gradient(#6fdc9a, #24a35c); box-shadow: inset 0 2px 0 rgba(255,255,255,.35), 0 4px 0 #146b3a; }
+.chest { font-weight: 800; color: #ffd85a; }

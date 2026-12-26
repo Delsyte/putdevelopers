@@ -2,7 +2,6 @@
  * Blocks and the empty board are drawn once into off-screen canvases and then only copied,
  * so a frame costs a handful of image copies instead of hundreds of paths.
  */
-import { gateOpen } from '../core/board.js';
 import type { Block, BoardState } from '../core/types.js';
 import { drawBlock, drawBoard, type Layout } from './renderer.js';
 
@@ -24,7 +23,7 @@ export class Sprites {
   clear(): void { this.blocks.clear(); this.boardKey = ''; }
 
   drawBoard(c: CanvasRenderingContext2D, s: BoardState, l: Layout, W: number, H: number, dpr: number, tone?: [string, string]): void {
-    const key = [W, H, dpr, l.cell, s.w, s.h, tone, [...s.walls], s.gates.map(g => [g.side, g.at, g.len, g.color, gateOpen(s, g), g.shutter ? s.moves % g.shutter : 0])].join();
+    const key = [W, H, dpr, l.cell, s.w, s.h, tone, [...s.walls], [...(s.holes ?? [])]].join();
     if (key !== this.boardKey) {
       this.boardKey = key;
       this.board.width = Math.round(W * dpr); this.board.height = Math.round(H * dpr);

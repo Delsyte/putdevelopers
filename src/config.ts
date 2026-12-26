@@ -29,9 +29,12 @@ export const ADS = {
   interstitialMinGapMs: 90_000,
 };
 
+/** A chest opens for every `stars` stars collected. */
+export const CHEST = { stars: 15, coins: 250 };
+
 export const ECONOMY = {
   startCoins: 400,
-  prices: { freeze: 90, hammer: 100, vacuum: 150, magnet: 120, hint: 50, revive: 200, skip: 300 },
+  prices: { freeze: 90, hammer: 100, vacuum: 150, magnet: 120, hint: 50, revive: 200, skip: 300, undo: 30 },
   /** Extra coins the first time every 10th level is cleared. */
   milestone: 100,
   rewardedPerDay: 8,

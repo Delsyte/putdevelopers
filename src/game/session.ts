@@ -2,6 +2,7 @@
 import { cloneState, fromLevel, release, removeBlock, size } from '../core/board.js';
 import { buildLevel, optionsFor, timeFor } from '../core/difficulty.js';
 import { build } from '../core/generator.js';
+import { gateLine } from '../core/shapes.js';
 import { pathToNextExit, type SolverMove } from '../core/solver.js';
 import type { Block, BoardState, Feature, Gate } from '../core/types.js';
 import { RULES } from '../config.js';
@@ -10,6 +11,8 @@ import { persist, save, today, type Booster } from '../data/save.js';
 
 export type Mode = 'adventure' | 'classic' | 'daily';
 export interface Exit { block: Block; gate: Gate; points: number; combo: number; removed: boolean; thawed: string[]; unlocked: string[]; }
+
+interface Snapshot { blocks: Block[]; moves: number; movesLeft: number; freeMoves: number; }
 
 export class Session {
   state: BoardState;
@@ -26,7 +29,10 @@ export class Session {
   revives = 0;
   started = false;
   over = false;
+  undosLeft = 3;
   private boardTime = 0;
+  private history: Snapshot[] = [];
+  private pending: Snapshot | null = null;
 
   constructor(readonly mode: Mode, readonly level = 1) {
     if (mode === 'adventure') {
@@ -68,7 +74,29 @@ export class Session {
     return build(optionsFor(3 + this.boards * 3), Math.floor(Math.random() * 1e9), 1).state;
   }
 
+  /** Call before a drag changes anything. */
+  remember(): void {
+    this.pending = { blocks: this.state.blocks.map(b => ({ ...b })), moves: this.state.moves, movesLeft: this.movesLeft, freeMoves: this.freeMoves };
+  }
+
+  get canUndo(): boolean { return this.history.length > 0 && !this.over; }
+
+  undo(): boolean {
+    const back = this.history.pop();
+    if (!back) return false;
+    this.state.blocks = back.blocks;
+    this.state.moves = back.moves;
+    this.movesLeft = back.movesLeft;
+    this.freeMoves = back.freeMoves;
+    this.combo = 0;
+    return true;
+  }
+
+  private forget(): void { this.history = []; this.pending = null; }
+
   nextBoard(): void {
+    this.forget();
+    this.undosLeft = 3;
     this.boards++;
     this.state = this.classicBoard();
     this.boardTime = 0;
@@ -88,7 +116,12 @@ export class Session {
 
   /** A finished drag is one move. Returns true if a bomb went off. */
   endMove(exited: boolean): boolean {
-    if (!exited) this.combo = 0;
+    if (!exited) {
+      this.combo = 0;
+      if (this.pending) this.history.push(this.pending);
+      if (this.history.length > 20) this.history.shift();
+    }
+    this.pending = null;
     this.state.moves++;
     let boom = false;
     for (const b of this.state.blocks) if (b.bomb !== undefined && --b.bomb <= 0) { b.bomb = 0; boom = true; }
@@ -100,6 +133,7 @@ export class Session {
   }
 
   exit(block: Block, gate: Gate, viaBooster = false): Exit {
+    this.forget();
     if (!viaBooster) this.combo++;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     const points = Math.round(100 * (1 + 0.5 * Math.max(0, this.combo - 1)));
@@ -133,8 +167,9 @@ export class Session {
 
   private gateDistance(b: Block, g: Gate): number {
     const { w, h } = size(b);
-    const x = g.side === 'left' ? 0 : g.side === 'right' ? this.state.w - w : g.at;
-    const y = g.side === 'top' ? 0 : g.side === 'bottom' ? this.state.h - h : g.at;
+    const line = gateLine(this.state, g);
+    const x = g.side === 'left' ? line : g.side === 'right' ? line - w : g.at;
+    const y = g.side === 'top' ? line : g.side === 'bottom' ? line - h : g.at;
     return Math.abs(x - b.x) + Math.abs(y - b.y);
   }
 

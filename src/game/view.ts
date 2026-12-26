@@ -1,15 +1,19 @@
 /** Canvas view of a Session: dragging, animation, particles, tutorial hand. */
 import { axisAllows, DIRS, exitAt, gateOpen, group, groupFits, movable, moveGroup, occupancy } from '../core/board.js';
-import type { Block, Gate, Side } from '../core/types.js';
+import type { Block, Gate } from '../core/types.js';
 import { buzz, sfx } from '../audio.js';
 import { drawIcon } from '../ui/icons.js';
 import { save } from '../data/save.js';
 import { burst, stepParticles, type Particle } from './effects.js';
 import { animated, Sprites } from './cache.js';
-import { drawGateGlow, gateRect, layoutFor, PALETTE, type Layout } from './renderer.js';
+import { clipBoard, drawGate, drawGateGlow, gateRect, layoutFor, PALETTE, type Layout } from './renderer.js';
+import { gateLine } from '../core/shapes.js';
 import type { Exit, Session } from './session.js';
 
-interface Leaving { block: Block; side: Side; t: number; }
+/** A block on its way out: from where it was drawn, into its door (or popping in place). */
+interface Leaving { block: Block; gate: Gate; x: number; y: number; sucked: boolean; t: number; }
+/** Seconds: the door opens, then the block is pulled in. */
+const EXIT_OPEN = 0.13, EXIT_PULL = 0.3, EXIT_END = 0.62;
 interface Floater { x: number; y: number; text: string; life: number; }
 
 export interface ViewHooks {
@@ -43,6 +47,10 @@ export class BoardView {
   private sprites = new Sprites();
   private drawn = '';
   private drawnAt = 0;
+  /** Steps still to be drawn, so a block follows its real route and never cuts a corner. */
+  private trails = new Map<string, [number, number][]>();
+  private doors = new Map<Gate, number>();
+  private landed = new Map<string, number>();
 
   constructor(private canvas: HTMLCanvasElement, private session: Session, private hooks: ViewHooks) {
     this.ctx = canvas.getContext('2d')!;
@@ -55,7 +63,10 @@ export class BoardView {
 
   destroy(): void { cancelAnimationFrame(this.raf); }
 
-  newBoard(): void { this.sprites.clear(); this.shown.clear(); this.hint = null; this.appear = 0; this.drag = null; }
+  newBoard(): void { this.sprites.clear(); this.shown.clear(); this.trails.clear(); this.doors.clear(); this.leaving = []; this.hint = null; this.appear = 0; this.drag = null; }
+
+  /** After an undo: blocks jump back instead of gliding across the board. */
+  restored(): void { this.shown.clear(); this.trails.clear(); this.hint = null; this.drawn = ''; this.appear = 1; }
 
   showHint(m: { id: string; x: number; y: number; gate?: Gate }): void { this.hint = { ...m, until: this.time + 4 }; }
 
@@ -89,6 +100,7 @@ export class BoardView {
     this.canvas.setPointerCapture(e.pointerId);
     this.drag = { block, dx: px - (x + block.x * cell), dy: py - (y + block.y * cell), px, py, moved: false, pointer: e.pointerId };
     this.session.started = true;
+    this.session.remember();
     sfx('pick'); buzz(8);
   };
 
@@ -116,6 +128,11 @@ export class BoardView {
       const step = tries.find(([sx, sy, amount]) => amount > 0.5 && axisAllows(s, b, sx, sy) && groupFits(s, b, b.x + sx, b.y + sy, occ));
       if (!step) break;
       moveGroup(s, b, b.x + step[0], b.y + step[1]);
+      for (const m of group(s, b)) {
+        let trail = this.trails.get(m.id);
+        if (!trail) this.trails.set(m.id, (trail = []));
+        trail.push([m.x, m.y]);
+      }
       d.moved = true;
       sfx('tick');
       const e = exitAt(s, b, b.x, b.y, false, occ);
@@ -140,6 +157,7 @@ export class BoardView {
   private up = (e: PointerEvent): void => {
     if (!this.drag || e.pointerId !== this.drag.pointer) return;
     const moved = this.drag.moved;
+    for (const m of group(this.session.state, this.drag.block)) if (moved) this.landed.set(m.id, 0.22);
     this.drag = null;
     if (moved) { this.hint = null; this.hooks.moveEnd(false); }
   };
@@ -147,11 +165,18 @@ export class BoardView {
   animateExit(e: Exit): void {
     this.hint = null;
     this.tutorial = this.tutorial && this.session.state.blocks.length > 0;
-    this.leaving.push({ block: e.block, side: e.gate.side, t: 0 });
+    const s = this.session.state, g = e.gate, line = gateLine(s, g), flat = g.side === 'top' || g.side === 'bottom';
+    const along = e.block.cells.map(c => flat ? e.block.y + c[1] : e.block.x + c[0]);
+    // Boosters remove blocks from anywhere: those pop where they are.
+    const sucked = g.side === 'top' || g.side === 'left' ? Math.min(...along) === line : Math.max(...along) + 1 === line;
+    const from = this.shown.get(e.block.id) ?? e.block;
+    this.leaving.push({ block: e.block, gate: g, x: from.x, y: from.y, sucked, t: 0 });
+    this.trails.delete(e.block.id);
     const r = gateRect(this.session.state, this.layout, e.gate);
     const [face, , light] = PALETTE[e.block.color];
     const [dx, dy] = DIRS[e.gate.side];
-    this.particles.push(...burst(save.fx, { ...r, dx, dy, face, light }));
+    // Sparks spray back over the board, so nothing flies off its edge.
+    this.particles.push(...burst(save.fx, { ...r, dx: -dx, dy: -dy, face, light }));
     this.floaters.push({ x: r.x + r.w / 2 - dx * this.layout.cell, y: r.y + r.h / 2 - dy * this.layout.cell, text: `+${e.points}`, life: 1 });
     this.shake = 0.18;
     sfx('exit', e.combo - 1); buzz(e.combo > 1 ? [20, 30, 30] : 22);
@@ -188,6 +213,14 @@ export class BoardView {
     }
     this.sprites.begin();
     this.sprites.drawBoard(c, s, this.layout, W, H, dpr, this.tone);
+    for (const g of s.gates) {
+      // Doors peek open while their colour is held, and open fully for an exit.
+      const want = this.leaving.some(l => l.gate === g && l.sucked && l.t < EXIT_OPEN + EXIT_PULL) ? 1
+        : this.drag && this.drag.block.color === g.color && gateOpen(s, g) ? 0.28 : 0;
+      const now = this.doors.get(g) ?? 0, next = now + Math.max(-dt * 4, Math.min(dt * 8, want - now));
+      this.doors.set(g, next);
+      drawGate(c, s, this.layout, g, next, !gateOpen(s, g));
+    }
     if (hint?.gate) drawGateGlow(c, s, this.layout, hint.gate, this.time);
 
     const lead = this.drag?.block;
@@ -204,20 +237,41 @@ export class BoardView {
       leanY = lean(wy - lead.y, 0, Math.sign(wy - lead.y));
     }
 
+    c.save();
+    clipBoard(c, s, this.layout);
     s.blocks.forEach((b, i) => {
       let p = this.shown.get(b.id);
       if (!p) this.shown.set(b.id, (p = { x: b.x, y: b.y }));
-      const dragged = held.includes(b);
-      const tx = b.x + (dragged ? leanX : 0), ty = b.y + (dragged ? leanY : 0);
-      // A held block sticks to the finger; others glide into place.
-      const k = 1 - Math.exp(-dt * (dragged ? 60 : 26));
-      p.x += (tx - p.x) * k; p.y += (ty - p.y) * k;
-      if (Math.abs(tx - p.x) + Math.abs(ty - p.y) < 0.004) { p.x = tx; p.y = ty; }
+      const dragged = held.includes(b), trail = this.trails.get(b.id);
+      if (trail?.length) {
+        let budget = dt * (16 + trail.length * 12);
+        while (trail.length && budget > 0) {
+          const [nx, ny] = trail[0]!, far = Math.hypot(nx - p.x, ny - p.y);
+          if (far <= budget) { p.x = nx; p.y = ny; budget -= far; trail.shift(); }
+          else { p.x += (nx - p.x) / far * budget; p.y += (ny - p.y) / far * budget; budget = 0; }
+        }
+      } else {
+        const tx = b.x + (dragged ? leanX : 0), ty = b.y + (dragged ? leanY : 0);
+        // A held block sticks to the finger; others glide into place.
+        const k = 1 - Math.exp(-dt * (dragged ? 60 : 26));
+        p.x += (tx - p.x) * k; p.y += (ty - p.y) * k;
+        if (Math.abs(tx - p.x) + Math.abs(ty - p.y) < 0.004) { p.x = tx; p.y = ty; }
+      }
       const pop = Math.max(0, Math.min(1, this.appear * 2 - i * 0.07));
+      // A soft bounce when a block is let go.
+      const rest = Math.max(0, (this.landed.get(b.id) ?? 0) - dt);
+      if (rest > 0) this.landed.set(b.id, rest); else this.landed.delete(b.id);
+      const bounce = rest > 0 ? Math.sin((1 - rest / 0.22) * Math.PI * 2) * rest * 0.35 : 0;
+      c.save();
       c.globalAlpha = pop;
+      if (bounce) {
+        const cx = x + (p.x + (Math.max(...b.cells.map(k => k[0])) + 1) / 2) * cell, cy = y + (p.y + (Math.max(...b.cells.map(k => k[1])) + 1) / 2) * cell;
+        c.translate(cx, cy); c.scale(1 + bounce, 1 - bounce); c.translate(-cx, -cy);
+      }
       this.sprites.drawBlock(c, b, x + p.x * cell, y + p.y * cell - (1 - pop) * 30, cell, dpr, dragged, this.targeting || hint?.id === b.id, save.skin, this.time);
-      c.globalAlpha = 1;
+      c.restore();
     });
+    c.restore();
 
     this.drawChains();
 
@@ -226,14 +280,8 @@ export class BoardView {
       if (b) { c.globalAlpha = 0.35 + Math.sin(this.time * 6) * 0.15; this.sprites.drawBlock(c, b, x + hint.x * cell, y + hint.y * cell, cell, dpr, false, false, save.skin, this.time); c.globalAlpha = 1; }
     }
 
-    this.leaving = this.leaving.filter(l => (l.t += dt * 3) < 1);
-    for (const l of this.leaving) {
-      const [dx, dy] = DIRS[l.side], dist = l.t * l.t * cell * Math.max(s.w, s.h);
-      c.save();
-      c.beginPath(); c.rect(x, y - cell * 0.2, s.w * cell, s.h * cell + cell * 0.2); c.clip();
-      this.sprites.drawBlock(c, l.block, x + l.block.x * cell + dx * dist, y + l.block.y * cell + dy * dist, cell, dpr, true, false, save.skin, this.time);
-      c.restore();
-    }
+    this.leaving = this.leaving.filter(l => (l.t += dt) < EXIT_END);
+    for (const l of this.leaving) this.drawLeaving(l, dpr);
 
     this.particles = stepParticles(c, this.particles, dt);
 
@@ -250,12 +298,40 @@ export class BoardView {
     if (this.tutorial && !this.drag && !this.locked) this.drawHand();
   }
 
+  /** The block shrinks as its door swallows it; nothing is ever drawn outside the board. */
+  private drawLeaving(l: Leaving, dpr: number): void {
+    const c = this.ctx, s = this.session.state, { cell, x, y } = this.layout, b = l.block, g = l.gate;
+    const k = Math.min(1, Math.max(0, l.t - (l.sucked ? EXIT_OPEN : 0)) / EXIT_PULL), pull = k * k;
+    if (k >= 1) return;
+    const cols = Math.max(...b.cells.map(a => a[0])) + 1, rows = Math.max(...b.cells.map(a => a[1])) + 1;
+    const cx = x + (l.x + cols / 2) * cell, cy = y + (l.y + rows / 2) * cell;
+    c.save();
+    clipBoard(c, s, this.layout);
+    let tx = cx, ty = cy, sx = 1 - pull, sy = 1 - pull;
+    if (l.sucked) {
+      const r = gateRect(s, this.layout, g), flat = g.side === 'top' || g.side === 'bottom';
+      const dir = g.side === 'top' || g.side === 'left' ? -1 : 1, line = (flat ? y : x) + gateLine(s, g) * cell;
+      const lip = line + dir * cell * 0.12;
+      c.beginPath();
+      if (flat) c.rect(0, dir < 0 ? lip : 0, 4000, dir < 0 ? 4000 : lip);
+      else c.rect(dir < 0 ? lip : 0, 0, dir < 0 ? 4000 : lip, 4000);
+      c.clip();
+      tx = cx + (r.x + r.w / 2 - cx) * pull; ty = cy + (r.y + r.h / 2 - cy) * pull;
+      const along = 1 - pull * 0.9, across = 1 - Math.min(1, k * 1.25) * 0.72;
+      sx = flat ? across : along; sy = flat ? along : across;
+    }
+    c.translate(tx, ty); c.scale(sx, sy);
+    this.sprites.drawBlock(c, b, -cols * cell / 2, -rows * cell / 2, cell, dpr, true, false, save.skin, this.time);
+    c.restore();
+  }
+
   /** True when the picture on screen is still right, so the frame can be skipped. */
   private idle(hinting: boolean, W: number, H: number, dpr: number): boolean {
     const s = this.session.state;
-    const key = [W, H, dpr, s.moves, this.targeting, save.skin, s.blocks.map(b => [b.id, b.color, b.x, b.y, b.ice, b.locked, b.bomb])].join();
+    const key = [W, H, dpr, s.moves, s.blocks.length, this.targeting, save.skin, s.blocks.map(b => [b.id, b.color, b.x, b.y, b.ice, b.locked, b.bomb])].join();
     const moving = hinting || !!this.drag || this.particles.length > 0 || this.leaving.length > 0 || this.floaters.length > 0
-      || this.shake > 0 || this.appear < 1 || (this.tutorial && !this.locked)
+      || this.shake > 0 || this.appear < 1 || this.landed.size > 0
+      || s.gates.some(g => (this.doors.get(g) ?? 0) > 0) || (this.tutorial && !this.locked)
       || s.blocks.some(b => { const p = this.shown.get(b.id); return !p || p.x !== b.x || p.y !== b.y; });
     // Moving skins still tick along at a gentle rate while nothing else happens.
     const skinTick = animated(save.skin) && save.settings.animate && this.time - this.drawnAt > 0.05;

@@ -1,6 +1,6 @@
 import { AdManager } from '../ads/AdManager.js';
 import { buzz, sfx } from '../audio.js';
-import { ECONOMY, RULES } from '../config.js';
+import { CHEST, ECONOMY, RULES } from '../config.js';
 import type { Block, Feature } from '../core/types.js';
 import { addCoins, boosted, buyBooster, coinMultiplier, dailyReward, highScoreReward, levelReward, milestoneReward, spend } from '../data/economy.js';
 import { BOOSTERS, persist, save, today, type Booster } from '../data/save.js';
@@ -21,6 +21,19 @@ import { track } from '../telemetry.js';
 export const BOOSTER_ICON: Record<Booster, IconName> = { freeze: 'snow', hammer: 'hammer', vacuum: 'vortex', magnet: 'magnet' };
 
 const FEATURE_ICON: Record<Feature, IconName> = { walls: 'wall', arrows: 'arrowsH', ice: 'snow', lock: 'lock', layer: 'layers', shutter: 'shutter', link: 'link', bomb: 'bomb' };
+
+const totalStars = (): number => Object.values(save.stars).reduce((a, b) => a + b, 0);
+
+/** One chest for every CHEST.stars stars collected; at most one opens per win. */
+function openStarChest(): Booster | undefined {
+  if (totalStars() < (save.chests + 1) * CHEST.stars) return undefined;
+  const prize = BOOSTERS[save.chests % BOOSTERS.length]!;
+  save.chests++;
+  save.inventory[prize]++;
+  addCoins(CHEST.coins);
+  persist();
+  return prize;
+}
 
 register('play', (root, route) => {
   const { mode, level = 1 } = route as Extract<Route, { name: 'play' }>;
@@ -44,7 +57,11 @@ register('play', (root, route) => {
   const view = new BoardView(canvas, session, {
     exit: (e: Exit) => {
       progress('blocks');
-      if (e.combo > 1) flash(t('combo', { n: e.combo }));
+      if (e.combo >= 3 && mode !== 'classic') {
+        const bonus = Math.min(20, e.combo * 2);
+        addCoins(bonus);
+        flash(`${t('combo', { n: e.combo })}  +${bonus}`);
+      } else if (e.combo > 1) flash(t('combo', { n: e.combo }));
       if (e.thawed.length || e.unlocked.length) later(250, () => sfx('unlock'));
       if (session.cleared) pendingBoard = true;
     },
@@ -133,10 +150,23 @@ register('play', (root, route) => {
 
   // ----- boosters -----
   let armed: Booster | null = null;
+  function undo(): void {
+    if (session.over || finished || view.locked || pendingBoard) return;
+    if (!session.canUndo) { toast(t('noUndo')); return; }
+    if (session.undosLeft > 0) session.undosLeft--;
+    else if (!spend(ECONOMY.prices.undo)) { toast(t('noCoins')); return; }
+    disarm();
+    session.undo();
+    view.restored();
+    sfx('tick'); buzz(20);
+    renderTools();
+  }
+
   function renderTools(): void {
     const tool = (kind: string, name: string, image: IconName, badge: HTMLElement, onclick: () => void) =>
       h('button', { class: 'tool t-' + kind, 'aria-label': name, onclick }, h('span', {}, icon(image)), h('em', { text: name }), badge);
     tools.replaceChildren(
+      tool('undo', t('undo'), 'undo', session.undosLeft ? h('small', { class: 'count', text: '×' + session.undosLeft }) : h('small', { class: 'price' }, ...coinAmount(ECONOMY.prices.undo)), undo),
       ...BOOSTERS.map(b => tool(b, t(b), BOOSTER_ICON[b],
         save.inventory[b] ? h('small', { class: 'count', text: '×' + save.inventory[b] }) : h('small', { class: 'price' }, ...coinAmount(ECONOMY.prices[b])),
         () => pickBooster(b))),
@@ -237,6 +267,7 @@ register('play', (root, route) => {
       save.dailiesWon++;
     }
     coins = boosted(coins); bonus = boosted(bonus);
+    const chest = openStarChest();
     save.bestCombo = Math.max(save.bestCombo, session.maxCombo);
     persist();
     void syncSave();
@@ -248,6 +279,7 @@ register('play', (root, route) => {
       coins ? h('div', { class: 'reward', text: `+${coins}` }, icon('coin')) : h('p', { text: t('dailyDone') }),
       ...(coins && coinMultiplier() > 1 ? [h('p', { text: t('doubled') })] : []),
       ...(bonus ? [h('p', { text: t('milestone', { n: bonus }) })] : []),
+      h('p', { class: 'chest', text: chest ? t('chestOpen', { n: CHEST.coins, b: t(chest) }) : t('chestProgress', { n: totalStars() - save.chests * CHEST.stars, m: CHEST.stars }) }),
       ...(mode === 'adventure' 
         ? [h('button', { class: 'btn primary', text: t('next'), onclick: () => void leave({ name: 'play', mode, level: level + 1 }) })] : []),
       h('button', { class: 'btn', text: t('restart'), onclick: () => void leave({ name: 'play', mode, level }) }),

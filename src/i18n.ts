@@ -23,6 +23,8 @@ const STRINGS: Record<string, [string, string]> = {
   songPrivate: ['Lagu cuma disimpan di HP ini, tidak diunggah ke mana pun.', 'The song stays on this phone and is never uploaded.'],
   songBig: ['File terlalu besar (maks 30 MB)', 'File too large (max 30 MB)'], songBad: ['File ini tidak bisa diputar', 'This file cannot be played'],
   listen: ['Coba', 'Listen'],
+  undo: ['Balik', 'Undo'], noUndo: ['Belum ada geseran yang bisa dibalik', 'No slide to undo yet'],
+  chestOpen: ['🎁 Peti bintang terbuka! +{n} koin dan 1 {b}', '🎁 Star chest opened! +{n} coins and 1 {b}'], chestProgress: ['Peti bintang: {n}/{m} ★', 'Star chest: {n}/{m} ★'],
   freezeDesc: ['Waktu berhenti 15 dtk (Klasik: 5 langkah gratis)', 'Stops the timer 15s (Classic: 5 free moves)'],
   hammerDesc: ['Hancurkan satu blok', 'Smash one block'],
   vacuumDesc: ['Sedot semua blok satu warna', 'Remove every block of one colour'],

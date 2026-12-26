@@ -120,3 +120,7 @@ Koin, progres, kode cadangan, dan batas iklan harian bisa dimanipulasi pemain ka
 ## Versi 7
 - Iklan selingan dan berhadiah lewat Start.io (App ID 211581338). Jaringan bisa dipindah ke AdMob dari panel admin, tab Iklan.
 - "Mode uji" di panel admin berlaku untuk keduanya. Matikan hanya untuk pemain asli, dan jangan klik iklan sendiri.
+
+## Versi 7.2
+
+16 bentuk papan (level 6 ke atas), pintu buka-tutup, balok tersedot ke pintu, balik langkah, koin combo, dan peti bintang.

@@ -29,6 +29,8 @@ export interface SaveData {
   telemetry: boolean | null;
   /** Ads are off until this time (event prize). */
   adFreeUntil: number;
+  /** Star chests already opened. */
+  chests: number;
   skin: string;
   fx: string;
   skins: string[];
@@ -58,7 +60,7 @@ const fresh = (): SaveData => ({
   dailyDone: '', dailiesWon: 0, removeAds: false, starterBought: false, achievements: [], tutorialSeen: [],
   seen: [], telemetry: null,
   skin: 'classic', fx: 'shards', skins: [], effects: [], studio: false, track: 'default', pack: 'default', refPending: '', refDone: false, refClaimed: [],
-  adFreeUntil: 0, playerName: '', claimedMail: [], missions: { date: '', progress: {}, claimed: [] },
+  adFreeUntil: 0, chests: 0, playerName: '', claimedMail: [], missions: { date: '', progress: {}, claimed: [] },
   settings: { music: true, sfx: true, haptic: true, notify: true, animate: true, lang: typeof navigator !== 'undefined' && navigator.language?.startsWith('id') ? 'id' : 'en' },
 });
 

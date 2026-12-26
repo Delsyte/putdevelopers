@@ -1,3 +1,4 @@
+import { gateLine } from './shapes.js';
 import type { Block, BoardState, Cell, Gate, LevelData, Side } from './types.js';
 
 export const DIRS: Record<Side, Cell> = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
@@ -18,6 +19,7 @@ export const movable = (s: BoardState, b: Block): boolean => group(s, b).every(m
 export function occupancy(s: BoardState, except: Block[] = []): boolean[] {
   const occ = new Array<boolean>(s.w * s.h).fill(false);
   for (const i of s.walls) occ[i] = true;
+  if (s.holes) for (const i of s.holes) occ[i] = true;
   for (const b of s.blocks) {
     if (except.includes(b)) continue;
     for (const [cx, cy] of b.cells) occ[(b.y + cy) * s.w + b.x + cx] = true;
@@ -53,13 +55,15 @@ export function canExitVia(s: BoardState, b: Block, g: Gate, x: number, y: numbe
   const horizontal = g.side === 'left' || g.side === 'right';
   const lo = horizontal ? y : x;
   if (lo < g.at || lo + (horizontal ? h : w) > g.at + g.len) return false;
-  const touching = g.side === 'left' ? x === 0 : g.side === 'right' ? x + w === s.w
-    : g.side === 'top' ? y === 0 : y + h === s.h;
-  if (!touching) return false;
+  const line = gateLine(s, g), back = g.side === 'left' || g.side === 'top';
+  const along = b.cells.map(c => horizontal ? x + c[0] : y + c[1]);
+  if (back ? Math.min(...along) !== line : Math.max(...along) + 1 !== line) return false;
   for (let k = 1; k <= Math.max(s.w, s.h); k++) {
     for (const [cx, cy] of b.cells) {
-      const px = x + cx + dx * k, py = y + cy + dy * k;
-      if (px >= 0 && py >= 0 && px < s.w && py < s.h && occ[py * s.w + px]) return false;
+      const px = x + cx + dx * k, py = y + cy + dy * k, n = horizontal ? px : py;
+      // Everything past the door line is outside the board.
+      if (back ? n < line : n >= line) continue;
+      if (occ[py * s.w + px]) return false;
     }
   }
   return true;
@@ -137,9 +141,9 @@ export function cloneState(s: BoardState): BoardState {
 }
 
 export function fromLevel(l: LevelData): BoardState {
-  return { w: l.w, h: l.h, walls: new Set(l.walls), blocks: l.blocks.map(b => ({ ...b })), gates: l.gates.map(g => ({ ...g })), moves: 0 };
+  return { w: l.w, h: l.h, walls: new Set(l.walls), holes: new Set(l.holes), blocks: l.blocks.map(b => ({ ...b })), gates: l.gates.map(g => ({ ...g })), moves: 0 };
 }
 
 export function toLevel(s: BoardState, id: number, time: number): LevelData {
-  return { id, time, w: s.w, h: s.h, walls: [...s.walls], blocks: s.blocks, gates: s.gates };
+  return { id, time, w: s.w, h: s.h, walls: [...s.walls], ...(s.holes?.size ? { holes: [...s.holes] } : {}), blocks: s.blocks, gates: s.gates };
 }

@@ -1,4 +1,4 @@
-import { gateOpen } from '../core/board.js';
+import { gateZone } from '../core/shapes.js';
 import type { Block, BoardState, ColorId, Gate } from '../core/types.js';
 import { PAINT } from './skins.js';
 import { drawIcon, type IconName } from '../ui/icons.js';
@@ -10,15 +10,10 @@ export const PALETTE: Record<ColorId, [string, string, string]> = {
   purple: ['#9b6bff', '#6234c4', '#c3a5ff'], orange: ['#ff8a34', '#bd5508', '#ffb67f'],
   cyan: ['#22d3ee', '#0c8ca3', '#86eaf8'], pink: ['#ff6fd1', '#b82f8c', '#ffaae4'],
 };
-/** A symbol per colour helps colour-blind players. */
-export const SYMBOL: Record<ColorId, IconName> = {
-  red: 'dot', blue: 'diamond', green: 'triangle', yellow: 'star', purple: 'square', orange: 'plus', cyan: 'heart', pink: 'flower',
-};
-
 export interface Layout { cell: number; x: number; y: number; frame: number; }
 
 export function layoutFor(s: BoardState, width: number, height: number): Layout {
-  const cell = Math.floor(Math.min(width / (s.w + 0.9), height / (s.h + 0.9), 84));
+  const cell = Math.floor(Math.min(width / (s.w + 1.1), height / (s.h + 1.1), 84));
   return { cell, frame: cell * 0.36, x: (width - cell * s.w) / 2, y: (height - cell * s.h) / 2 };
 }
 
@@ -27,28 +22,49 @@ export function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: 
   c.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2)));
 }
 
-export function drawBoard(c: CanvasRenderingContext2D, s: BoardState, l: Layout, tone?: [string, string]): void {
-  const { cell, frame, x, y } = l, W = s.w * cell, H = s.h * cell;
-  const box = (grow: number, dy: number, color: string | CanvasGradient) => {
-    c.fillStyle = color;
-    roundRect(c, x - frame - grow, y - frame - grow + dy, W + (frame + grow) * 2, H + (frame + grow) * 2, frame + grow); c.fill();
-  };
-  box(5, 11, 'rgba(8,4,28,.18)'); box(2, 8, 'rgba(8,4,28,.3)');
-  box(0, 5, '#171238');
-  box(0, 0, tone?.[0] ?? '#4a3f8f');
-  const gloss = c.createLinearGradient(0, y - frame, 0, y + H + frame);
-  gloss.addColorStop(0, 'rgba(255,255,255,.26)'); gloss.addColorStop(0.3, 'rgba(255,255,255,.04)'); gloss.addColorStop(1, 'rgba(0,0,0,.24)');
-  box(0, 0, gloss);
-  c.fillStyle = 'rgba(8,4,28,.4)';
-  roundRect(c, x - 4, y - 4, W + 8, H + 8, cell * 0.16); c.fill();
-  c.fillStyle = tone?.[1] ?? '#241d52';
-  roundRect(c, x - 1, y - 1, W + 2, H + 2, cell * 0.12); c.fill();
+/** Union of the board's cells, grown by `grow`, so any outline reads as one smooth tray. */
+function outline(c: CanvasRenderingContext2D, s: BoardState, l: Layout, grow: number, dy: number): void {
+  const { cell } = l, r = Math.max(cell * 0.3, grow);
+  const inside = (i: number, j: number) => i >= 0 && j >= 0 && i < s.w && j < s.h && !s.holes?.has(j * s.w + i);
+  c.beginPath();
   for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) {
-    c.fillStyle = tone ? ((i + j) % 2 ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.11)') : (i + j) % 2 ? '#2a2260' : '#2e266a';
-    roundRect(c, x + i * cell + 1.5, y + j * cell + 1.5, cell - 3, cell - 3, cell * 0.14); c.fill();
-    if (s.walls.has(j * s.w + i)) drawWall(c, x + i * cell, y + j * cell, cell);
+    if (!inside(i, j)) continue;
+    const x = l.x + i * cell, y = l.y + j * cell + dy;
+    c.roundRect(x - grow, y - grow, cell + grow * 2, cell + grow * 2, r);
+    // Bridges keep neighbouring cells joined without bumps.
+    if (inside(i + 1, j)) c.rect(x + cell - r, y - grow, r * 2, cell + grow * 2);
+    if (inside(i, j + 1)) c.rect(x - grow, y + cell - r, cell + grow * 2, r * 2);
+    if (inside(i + 1, j) && inside(i, j + 1) && inside(i + 1, j + 1)) c.rect(x + cell - r, y + cell - r, r * 2, r * 2);
   }
-  for (const g of s.gates) drawGate(c, s, l, g);
+}
+
+/** Limits drawing to the board, a little generous so a lifted block keeps its top edge. */
+export function clipBoard(c: CanvasRenderingContext2D, s: BoardState, l: Layout): void {
+  const { cell } = l, m = cell * 0.14;
+  c.beginPath();
+  for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) {
+    if (!s.holes?.has(j * s.w + i)) c.rect(l.x + i * cell - m, l.y + j * cell - m, cell + m * 2, cell + m * 2);
+  }
+  c.clip('nonzero');
+}
+
+/** The empty tray. Doors are drawn live on top because they move. */
+export function drawBoard(c: CanvasRenderingContext2D, s: BoardState, l: Layout, tone?: [string, string]): void {
+  const { cell, frame } = l;
+  const layer = (grow: number, dy: number, color: string) => { c.fillStyle = color; outline(c, s, l, grow, dy); c.fill('nonzero'); };
+  layer(frame + 4, 9, 'rgba(8,4,28,.34)');
+  layer(frame, 5, '#171238');
+  layer(frame, 0, tone?.[0] ?? '#4a3f8f');
+  layer(frame, 0, 'rgba(255,255,255,.2)');
+  layer(frame - 3, 0, tone?.[0] ?? '#4a3f8f');
+  layer(4, 0, 'rgba(8,4,28,.45)');
+  layer(1, 0, tone?.[1] ?? '#241d52');
+  for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) {
+    if (s.holes?.has(j * s.w + i)) continue;
+    c.fillStyle = tone ? ((i + j) % 2 ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.11)') : (i + j) % 2 ? '#2a2260' : '#2e266a';
+    roundRect(c, l.x + i * cell + 1.5, l.y + j * cell + 1.5, cell - 3, cell - 3, cell * 0.14); c.fill();
+    if (s.walls.has(j * s.w + i)) drawWall(c, l.x + i * cell, l.y + j * cell, cell);
+  }
 }
 
 function drawWall(c: CanvasRenderingContext2D, x: number, y: number, cell: number): void {
@@ -63,48 +79,44 @@ function drawWall(c: CanvasRenderingContext2D, x: number, y: number, cell: numbe
 }
 
 export function gateRect(s: BoardState, l: Layout, g: Gate): { x: number; y: number; w: number; h: number } {
-  const { cell, frame, x, y } = l;
-  const along = g.at * cell + 3, length = g.len * cell - 6, t = frame * 0.92;
-  if (g.side === 'top') return { x: x + along, y: y - t, w: length, h: t };
-  if (g.side === 'bottom') return { x: x + along, y: y + s.h * cell, w: length, h: t };
-  if (g.side === 'left') return { x: x - t, y: y + along, w: t, h: length };
-  return { x: x + s.w * cell, y: y + along, w: t, h: length };
+  const [x0, y0, x1, y1] = gateZone(s, g);
+  return { x: l.x + x0 * l.cell, y: l.y + y0 * l.cell, w: (x1 - x0) * l.cell, h: (y1 - y0) * l.cell };
 }
 
-function drawGate(c: CanvasRenderingContext2D, s: BoardState, l: Layout, g: Gate): void {
-  const r = gateRect(s, l, g), [face, side, light] = PALETTE[g.color];
-  const open = gateOpen(s, g), mx = r.x + r.w / 2, my = r.y + r.h / 2;
-  c.save();
-  if (open) {
-    c.globalAlpha = 0.3; c.fillStyle = face;
-    roundRect(c, r.x - 3, r.y - 3, r.w + 6, r.h + 6, l.frame * 0.55); c.fill();
+/**
+ * A door: one smooth bar that parts in the middle and slides to the ends, light
+ * spilling out. `open` runs from 0 (shut) to 1; `shut` is a closed shutter.
+ */
+export function drawGate(c: CanvasRenderingContext2D, s: BoardState, l: Layout, g: Gate, open: number, shut: boolean): void {
+  const r = gateRect(s, l, g), [face, side, light] = PALETTE[g.color], flat = r.w > r.h, o = open * open * (3 - 2 * open);
+  const rad = Math.min(r.w, r.h) / 2, length = flat ? r.w : r.h;
+  const bar = (x: number, y: number, w: number, h: number) => {
+    c.fillStyle = side; roundRect(c, x, y, w, h, rad); c.fill();
+    c.fillStyle = shut ? '#55507a' : face; roundRect(c, x, y, w - (flat ? 0 : 2), h - (flat ? 2 : 0), rad); c.fill();
+    c.fillStyle = shut ? face : 'rgba(255,255,255,.32)';
+    if (flat) roundRect(c, x + rad * 0.7, y + h * 0.16, w - rad * 1.4, h * 0.22, h * 0.11);
+    else roundRect(c, x + w * 0.16, y + rad * 0.7, w * 0.22, h - rad * 1.4, w * 0.11);
+    c.fill();
+  };
+  c.fillStyle = '#120d30'; roundRect(c, r.x - 2, r.y - 2, r.w + 4, r.h + 4, rad + 2); c.fill();
+  if (o < 0.02) bar(r.x, r.y, r.w, r.h);
+  else {
+    c.fillStyle = face;
+    for (const grow of [9, 5]) { c.globalAlpha = o * 0.18; roundRect(c, r.x - grow, r.y - grow, r.w + grow * 2, r.h + grow * 2, rad + grow); c.fill(); }
+    c.globalAlpha = o; c.fillStyle = light; roundRect(c, r.x, r.y, r.w, r.h, rad); c.fill();
+    c.fillStyle = '#fff'; c.globalAlpha = o * 0.6; roundRect(c, r.x + 4, r.y + 4, r.w - 8, r.h - 8, rad); c.fill();
     c.globalAlpha = 1;
+    const leaf = length / 2 * (1 - o * 0.72);
+    if (flat) { bar(r.x, r.y, leaf, r.h); bar(r.x + r.w - leaf, r.y, leaf, r.h); }
+    else { bar(r.x, r.y, r.w, leaf); bar(r.x, r.y + r.h - leaf, r.w, leaf); }
   }
-  c.fillStyle = side;
-  roundRect(c, r.x, r.y, r.w, r.h, l.frame * 0.4); c.fill();
-  c.fillStyle = open ? face : '#55507a';
-  roundRect(c, r.x + 2, r.y + 2, r.w - 4, r.h - 4, l.frame * 0.3); c.fill();
-  c.fillStyle = 'rgba(255,255,255,.3)';
-  if (r.w > r.h) roundRect(c, r.x + 5, r.y + 4, r.w - 10, r.h * 0.2, r.h * 0.1);
-  else roundRect(c, r.x + 4, r.y + 5, r.w * 0.2, r.h - 10, r.w * 0.1);
-  c.fill();
-  if (!open) {
-    c.save();
-    roundRect(c, r.x + 2, r.y + 2, r.w - 4, r.h - 4, l.frame * 0.3); c.clip();
-    c.strokeStyle = '#2e2a4d'; c.lineWidth = 4;
-    for (let d = -r.h; d < r.w; d += 11) { c.beginPath(); c.moveTo(r.x + d, r.y + r.h); c.lineTo(r.x + d + r.h, r.y); c.stroke(); }
-    c.restore();
-  }
-  drawIcon(c, SYMBOL[g.color], mx, my, l.frame * 0.72, open ? '#fff' : face);
   if (g.shutter) {
     // Moves left before the shutter flips.
-    const left = g.shutter - (s.moves % g.shutter);
-    const bx = mx + (r.w > r.h ? r.w * 0.32 : 0), by = my + (r.w > r.h ? 0 : r.h * 0.32);
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(bx, by, l.frame * 0.42, 0, Math.PI * 2); c.fill();
+    const mx = r.x + r.w / 2, my = r.y + r.h / 2;
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(mx, my, l.frame * 0.44, 0, Math.PI * 2); c.fill();
     c.fillStyle = '#2a2260'; c.font = `900 ${Math.round(l.frame * 0.62)}px system-ui`;
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(left), bx, by + 1);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(g.shutter - (s.moves % g.shutter)), mx, my + 1);
   }
-  c.restore();
 }
 
 /** Union of rounded cell squares plus bridges, so polyominoes read as one piece. */
@@ -162,9 +174,6 @@ export function drawBlock(c: CanvasRenderingContext2D, b: Block, px: number, py:
       c.fillStyle = PALETTE[b.inner][0];
       roundRect(c, x + cell * 0.21, y + cell * 0.28, cell * 0.58, cell * 0.54, cell * 0.14); c.fill();
     }
-    c.globalAlpha = 0.65;
-    drawIcon(c, SYMBOL[b.inner ?? b.color], x + cell / 2, y + cell * 0.56, cell * 0.3, b.inner ? '#fff' : light);
-    c.globalAlpha = 1;
   }
   const center = (n: number): [number, number] => {
     const [i, j] = b.cells[n % b.cells.length]!;
