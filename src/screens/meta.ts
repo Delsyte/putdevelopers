@@ -28,7 +28,7 @@ let tab: 'boosters' | 'skins' | 'effects' | 'special' = 'boosters';
 async function watch(reward: () => void): Promise<void> {
   if (!rewardedLeft()) return;
   if (await AdManager.rewarded()) { countRewarded(); reward(); refresh(); }
-  else toast(t('adFail'));
+  else toast(AdManager.lastError || t('adFail'));
 }
 
 const row = (name: IconName | null, label: string, desc: string, ...actions: HTMLElement[]) =>
@@ -221,6 +221,7 @@ register('settings', root => {
       if (log) textDialog(t('diagnostics'), APP.contactEmail, log, t('copy'), copy);
       else toast(t('noErrors'));
     }),
+    item(t('adStatus'), () => textDialog(t('adStatus'), t('adStatusHint'), AdManager.status(), t('copy'), copy)),
     item(t('privacy'), () => go({ name: 'privacy' })),
     h('button', { class: 'btn danger', text: t('reset'), onclick: () => {
       modal(close => [

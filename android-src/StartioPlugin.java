@@ -37,20 +37,31 @@ public class StartioPlugin extends Plugin {
         show(call, true);
     }
 
+    private static String reason(Ad ad) {
+        String text = ad == null ? null : ad.getErrorMessage();
+        return text == null || text.isEmpty() ? "tanpa keterangan" : text;
+    }
+
     /** Loads one ad, shows it, and answers exactly once when it is gone. */
     private void show(final PluginCall call, final boolean rewarded) {
         main.post(() -> {
             final StartAppAd ad = new StartAppAd(getActivity());
             final boolean[] done = { false };
             final boolean[] earned = { false };
+            // Why nothing was shown, handed back to the game for its ad status screen.
+            final String[] problem = { "" };
             final Runnable finish = () -> {
                 if (done[0]) return;
                 done[0] = true;
                 JSObject result = new JSObject();
                 result.put("rewarded", earned[0]);
+                result.put("error", problem[0]);
                 call.resolve(result);
             };
-            final Runnable timeout = () -> finish.run();
+            final Runnable timeout = () -> {
+                problem[0] = "Tidak ada jawaban dari Start.io dalam 10 detik";
+                finish.run();
+            };
             main.postDelayed(timeout, LOAD_TIMEOUT_MS);
 
             AdEventListener loaded = new AdEventListener() {
@@ -83,6 +94,7 @@ public class StartioPlugin extends Plugin {
 
                             @Override
                             public void adNotDisplayed(Ad a) {
+                                problem[0] = "Iklan termuat tapi gagal tampil: " + reason(a);
                                 main.post(finish);
                             }
                         });
@@ -92,6 +104,7 @@ public class StartioPlugin extends Plugin {
                 @Override
                 public void onFailedToReceiveAd(Ad failed) {
                     main.removeCallbacks(timeout);
+                    problem[0] = "Gagal memuat: " + reason(failed);
                     main.post(finish);
                 }
             };

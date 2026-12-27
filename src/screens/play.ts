@@ -329,7 +329,7 @@ register('play', (root, route) => {
         } }),
         h('button', { class: 'btn ad', text: t('reviveAd'), onclick: async () => {
           if (await AdManager.rewarded()) { close(); resume(); }
-          else toast(t('adFail'));
+          else toast(AdManager.lastError || t('adFail'));
         } }),
       ] : []),
       ...(canSkip() ? [skipButton()] : []),

@@ -23,6 +23,20 @@ class Manager {
     await this.banner(this.wantBanner);
   }
 
+  get lastError(): string { return this.provider.lastError ?? ''; }
+
+  /** Everything support needs to tell why ads are missing. */
+  status(): string {
+    return [
+      `Jaringan: ${ADS.network}${ADS.network === 'startio' ? ` (App ID ${ADS.startioAppId})` : ''}`,
+      `Mode uji: ${ADS.testMode ? 'NYALA' : 'mati'}`,
+      `Iklan hadiah: ${ADS.enabled.rewarded ? 'aktif' : 'dimatikan'}, layar penuh: ${ADS.enabled.interstitial ? 'aktif' : 'dimatikan'}`,
+      `Bebas iklan: ${noAds() ? 'ya (iklan layar penuh tidak muncul)' : 'tidak'}`,
+      '',
+      this.provider.report?.() || 'Belum ada percobaan iklan. Tonton iklan hadiah dulu di Toko > Spesial.',
+    ].join('\n');
+  }
+
   async banner(visible: boolean): Promise<void> {
     this.wantBanner = visible;
     await this.safe(() => (visible && !noAds() && ADS.enabled.banner ? this.provider.showBanner() : this.provider.hideBanner()), undefined);

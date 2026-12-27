@@ -12,6 +12,9 @@ export function startioPlugin(): Plugin | undefined {
 }
 
 export class StartioAds implements AdProvider {
+  /** The last few answers from the SDK, newest first. */
+  private history: string[] = [];
+  lastError = '';
   constructor(private readonly startio: Plugin) {}
 
   async init() {
@@ -23,10 +26,21 @@ export class StartioAds implements AdProvider {
   async hideBanner() {}
 
   async showInterstitial() {
-    await this.startio.showInterstitial();
+    this.note('Layar penuh', await this.startio.showInterstitial());
   }
 
   async showRewarded() {
-    return (await this.startio.showRewarded())?.rewarded === true;
+    const result = await this.startio.showRewarded();
+    this.note('Hadiah', result);
+    return result?.rewarded === true;
+  }
+
+  private note(kind: string, result: { error?: string } | undefined): void {
+    this.lastError = result?.error ?? '';
+    this.history = [`${new Date().toLocaleTimeString('id-ID')} ${kind}: ${this.lastError || 'tampil'}`, ...this.history].slice(0, 8);
+  }
+
+  report(): string {
+    return this.history.join('\n');
   }
 }

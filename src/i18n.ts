@@ -30,6 +30,7 @@ const STRINGS: Record<string, [string, string]> = {
   vacuumDesc: ['Sedot semua blok satu warna', 'Remove every block of one colour'],
   magnetDesc: ['Tarik keluar 2 blok terdekat pintunya', 'Pulls out the 2 blocks closest to their gates'],
   pickBlock: ['Ketuk sebuah blok', 'Tap a block'], cancel: ['Batal', 'Cancel'],
+  adStatus: ['Status iklan', 'Ad status'], adStatusHint: ['Salin atau screenshot bila iklan tidak muncul', 'Copy or screenshot this if ads do not show'],
   adFail: ['Iklan belum tersedia', 'Ad not available'],
   noCoins: ['Koin tidak cukup', 'Not enough coins'], noHint: ['Geser blok lain untuk membuka ruang', 'Slide blocks to open some room'],
   boosters: ['Booster', 'Boosters'], special: ['Spesial', 'Special'], buy: ['Beli', 'Buy'], owned: ['Punya: {n}', 'Owned: {n}'],

@@ -1,4 +1,7 @@
 export interface AdProvider {
+  /** Why the last ad did not show, when the network says. */
+  readonly lastError?: string;
+  report?(): string;
   init(): Promise<void>;
   showBanner(): Promise<void>;
   hideBanner(): Promise<void>;
